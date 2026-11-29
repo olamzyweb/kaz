@@ -159,14 +159,49 @@ systemctl --user daemon-reload
 systemctl --user enable --now kaz-ai
 ```
 
-### 8. Optional: Phone Remote
+### 8. Optional: Mobile Version (Phone Remote Guide)
 
-```bash
-kaz-ai remote          # shows the pairing URL and 6-digit code
-kaz-ai remote --code   # print a fresh 6-digit pairing code
-```
+KAZ includes a built-in mobile web app (`app/remote/`) that lets you talk to KAZ, send typed commands, control music/volume, view screenshots, wake/sleep KAZ, and receive push notifications from your phone.
 
-Pair with `tailscale serve` so you can talk to KAZ from your phone securely.
+It listens on `127.0.0.1:8765` only and uses **Tailscale Serve** for private HTTPS, so it is never exposed to the public internet.
+
+#### A. One-Time Setup
+
+1. Install and start Tailscale on your Linux laptop:
+   ```bash
+   sudo dnf install -y tailscale
+   sudo systemctl enable --now tailscaled
+   sudo tailscale up
+   ```
+2. Install the **Tailscale** app on your iPhone or Android phone and sign in with the same Tailscale account.
+3. Expose KAZ on your private tailnet over HTTPS (run once):
+   ```bash
+   sudo tailscale serve --bg --https=443 localhost:8765
+   ```
+4. Make sure KAZ is running (`kaz-ai start` or `systemctl --user enable --now kaz-ai`).
+
+#### B. Pair Your Phone
+
+1. On your laptop, run:
+   ```bash
+   kaz-ai remote
+   ```
+   This prints your private pairing URL (`https://<your-laptop>.ts.net/#t=...`) and a QR code (if `qrencode` is installed). Do not share this link; it contains your private pairing token.
+2. Open that URL on your phone's browser (Safari on iOS, Chrome on Android).
+3. **(Recommended) Add to Home Screen**:
+   - **iPhone (Safari)**: Tap **Share -> Add to Home Screen**, then open the **KAZ** icon from your home screen.
+   - **Android (Chrome)**: Tap **Menu -> Add to Home Screen / Install App**.
+4. When you open the installed home-screen app for the first time, it will ask for a **6-digit pairing code**:
+   - Run `kaz-ai remote --code` on your laptop (valid for 5 minutes, single-use) and enter the 6-digit code on your phone.
+
+#### C. How to Use the Mobile App
+
+- **Voice Commands**: Tap the large **Mic** button, speak your request, and tap to send. KAZ transcribes your audio, runs the command on your laptop, and replies in KAZ's Piper voice.
+- **Typed Commands**: Tap the keyboard icon to type commands. Use the **Speaker** button in the top bar to toggle whether typed replies are also spoken aloud on your phone.
+- **Music & Volume Control**: When music is playing on your laptop, the music bar appears with **Previous**, **Play/Pause**, **Next**, and a **Volume** slider.
+- **Screenshots**: Asking KAZ to take a screenshot attaches a thumbnail in the mobile chat so you can inspect your laptop screen from your phone.
+- **Notifications**: Tap the **Bell** icon in the top bar to enable Web Push alerts (such as morning briefings configured under `briefing.time` in `config/config.yaml` and system alerts).
+- **Sleep / Wake**: Tap the **Power** button in the top bar to put KAZ into standby or wake it remotely.
 
 ---
 
