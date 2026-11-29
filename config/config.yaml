@@ -27,6 +27,18 @@ conversation:
   enabled: true
   idle_timeout_seconds: 12
 
+copilot:   # Interview Copilot: live answers from computer audio
+  enabled: false
+  chunk_seconds: 4        # rolling capture chunk length
+  language: "en"
+  code_language: "python" # default language for coding tasks; auto-detected per question when possible
+  followup_context: 5     # last N Q and A pairs sent as follow-up context
+  screen_assist: "smart"  # off | manual | smart
+  audio_source: "all"     # all = all computer audio; app = one app or tab
+  cv_path: ""             # path to your CV (PDF, DOCX, or text); empty = no CV grounding
+  hide_hotkey: "Super+H"  # manual hide: hide the overlay window at once
+  max_chunks_kept: 30
+
 resources:
   max_cpu_threads: 2
   stt_threads: 2
