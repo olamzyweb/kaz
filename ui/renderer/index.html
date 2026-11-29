@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; img-src 'self' data:" />
+  <title>KAZ HUD</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="pill" data-state="idle">
+    <div id="orb">
+      <canvas id="ring" width="72" height="72"></canvas>
+      <span id="icon"></span>
+    </div>
+    <div id="body">
+      <span id="label">KAZ</span>
+      <span id="text"></span>
+    </div>
+    <canvas id="wave" width="140" height="56"></canvas>
+    <span id="chip"></span>
+    <span id="hint">KAZ is on</span>
+    <span id="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+    <span id="mgroup">
+      <button id="mprev" class="mskip" type="button" title="Previous song" aria-label="Previous song"></button>
+      <button id="musicbtn" type="button" title="Pause music" aria-label="Pause music"></button>
+      <button id="mnext" class="mskip" type="button" title="Next song" aria-label="Next song"></button>
+    </span>
+    <button id="typebtn" type="button" title="Type to KAZ" aria-label="Type to KAZ"></button>
+    <button id="power" type="button" title="Shut down KAZ" aria-label="Shut down KAZ"></button>
+    <input id="typebox" type="text" placeholder="Type to KAZ and press Enter" autocomplete="off" spellcheck="false" maxlength="2000" />
+  </div>
+  <div id="ask">
+    <div id="askquote"></div>
+    <div id="askbtns">
+      <button type="button" data-mode="explain">Explain</button>
+      <button type="button" data-mode="search">Search</button>
+      <button type="button" data-mode="summarize">Summarize</button>
+    </div>
+    <input id="askbox" type="text" placeholder="Or ask something about this..." autocomplete="off" spellcheck="false" maxlength="500" />
+  </div>
+  <div id="card"></div>
+  <script src="sounds.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

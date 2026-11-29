@@ -1,0 +1,316 @@
+:root {
+  --bg: #0a0a0f;
+  --edge: rgba(255, 255, 255, 0.10);
+  --fg: #f4f4f8;
+  --muted: #9a9aab;
+  --accent: #7c7c8c;
+  --ease: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  font-family: "Inter", "Cantarell", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+body { display: flex; flex-direction: column; justify-content: flex-start; align-items: center; gap: 8px; }
+
+/* No box-shadow anywhere: depth comes from the 1px edge and the accent ring only. */
+#pill {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 56px;
+  min-width: 56px;
+  max-width: 540px;
+  padding: 0 8px;
+  background: var(--bg);
+  border: 1px solid var(--edge);
+  border-radius: 9999px;
+  color: var(--fg);
+  transform-origin: top center;
+  transition:
+    transform 420ms var(--ease),
+    opacity 320ms var(--ease),
+    border-color 320ms var(--ease),
+    padding 420ms var(--ease);
+}
+
+/* Idle: a small breathing capsule — the "I'm alive" signal. */
+#pill[data-state="idle"] { transform: scale(0.62); opacity: 0.72; padding: 0 8px; }
+#pill[data-state="idle"] #body,
+#pill[data-state="idle"] #wave { display: none; }
+#pill:not([data-state="idle"]) { padding: 0 20px 0 8px; border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+
+#orb {
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 9999px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--accent) 22%, var(--bg));
+  color: var(--accent);
+  transition: background 320ms var(--ease), color 320ms var(--ease);
+}
+#orb canvas {
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 56px; height: 56px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+#icon { position: relative; width: 20px; height: 20px; display: block; }
+#icon svg { width: 100%; height: 100%; display: block; }
+
+#body { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+#label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent);
+  transition: color 320ms var(--ease);
+}
+#text {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 300px;
+}
+#text:empty { display: none; }
+
+#wave { flex: none; width: 70px; height: 28px; }
+
+/* Pop-in whenever the state changes */
+#pill.pop { animation: pop 380ms var(--ease); }
+@keyframes pop {
+  0%   { transform: scale(0.88); }
+  60%  { transform: scale(1.03); }
+  100% { transform: scale(1); }
+}
+
+#pill[data-state="idle"].pop { animation: none; }
+#pill[data-state="idle"] #orb { animation: breathe 3.6s ease-in-out infinite; }
+@keyframes breathe { 0%, 100% { opacity: 0.7; } 50% { opacity: 1; } }
+
+#pill[data-state="listening"]    { --accent: #38bdf8; }
+#pill[data-state="dictating"]    { --accent: #38bdf8; }
+#pill[data-state="transcribing"] { --accent: #e0e7ff; }
+#pill[data-state="thinking"]     { --accent: #a78bfa; }
+#pill[data-state="executing"]    { --accent: #fbbf24; }
+#pill[data-state="speaking"]     { --accent: #34d399; }
+#pill[data-state="approval"]     { --accent: #fbbf24; }
+#pill[data-state="notice"]       { --accent: #67e8f9; }
+#pill[data-state="error"]        { --accent: #f87171; }
+
+/* ---- timers ---- */
+#chip {
+  display: none;
+  flex: none;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, #fbbf24 22%, var(--bg));
+  color: #fbbf24;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+#pill[data-timers]:not([data-timers="0"]):not([data-state="idle"]) #chip { display: block; }
+
+/* Idle + timer running: the capsule opens into a countdown. */
+#pill[data-state="idle"][data-timers]:not([data-timers="0"]) {
+  transform: scale(1);
+  opacity: 1;
+  padding: 0 20px 0 8px;
+  border-color: color-mix(in srgb, #fbbf24 55%, transparent);
+  --accent: #fbbf24;
+}
+#pill[data-state="idle"][data-timers]:not([data-timers="0"]) #body { display: flex; }
+#pill[data-state="idle"][data-timers]:not([data-timers="0"]) #text {
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- hover: the muted capsule offers a shutdown button ---- */
+#hint { display: none; flex: none; font-size: 13px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+#power, #typebtn {
+  display: none;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 9999px;
+  border: 1px solid color-mix(in srgb, #f87171 55%, transparent);
+  background: color-mix(in srgb, #f87171 18%, var(--bg));
+  color: #f87171;
+  cursor: pointer;
+  transition: background 200ms var(--ease);
+}
+#power:hover { background: color-mix(in srgb, #f87171 34%, var(--bg)); }
+#power svg, #typebtn svg { width: 18px; height: 18px; display: block; }
+#typebtn {
+  border-color: color-mix(in srgb, #38bdf8 55%, transparent);
+  background: color-mix(in srgb, #38bdf8 18%, var(--bg));
+  color: #38bdf8;
+}
+#typebtn:hover { background: color-mix(in srgb, #38bdf8 34%, var(--bg)); }
+
+#pill[data-state="idle"]:hover { transform: scale(1); opacity: 1; padding: 0 8px 0 8px; gap: 12px; }
+#pill[data-state="idle"]:hover #hint { display: block; }
+#pill[data-state="idle"]:hover #power, #pill[data-state="idle"]:hover #typebtn { display: grid; }
+
+/* ---- typing ---- */
+#typebox {
+  display: none;
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 4px;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--fg);
+  font: 500 14px/1 "Inter", "Cantarell", system-ui, sans-serif;
+  user-select: text;
+}
+#typebox::placeholder { color: var(--muted); }
+#pill[data-typing="1"] { transform: scale(1); opacity: 1; width: 460px; padding: 0 16px 0 8px; border-color: color-mix(in srgb, #38bdf8 55%, transparent); }
+#pill[data-typing="1"] #typebox { display: block; }
+#pill[data-typing="1"] #body, #pill[data-typing="1"] #wave, #pill[data-typing="1"] #chip,
+#pill[data-typing="1"] #hint, #pill[data-typing="1"] #power, #pill[data-typing="1"] #typebtn { display: none !important; }
+
+/* ---- reply card (typed replies and long answers) ---- */
+#card {
+  display: none;
+  width: 480px;
+  max-width: 540px;
+  max-height: 190px;
+  overflow: auto;
+  padding: 14px 18px;
+  background: var(--bg);
+  border: 1px solid var(--edge);
+  border-radius: 24px;
+  color: var(--fg);
+  font-size: 14px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  user-select: text;
+  cursor: default;
+}
+#card.show { display: block; animation: pop 320ms var(--ease); }
+
+/* ---- Ask KAZ about highlighted text ---- */
+#ask {
+  display: none;
+  width: 480px;
+  max-width: 540px;
+  padding: 14px 16px;
+  background: var(--bg);
+  border: 1px solid color-mix(in srgb, #38bdf8 45%, transparent);
+  border-radius: 24px;
+  color: var(--fg);
+}
+#ask.show { display: block; animation: pop 320ms var(--ease); }
+#askquote {
+  max-height: 64px;
+  overflow: hidden;
+  margin-bottom: 12px;
+  padding-left: 10px;
+  border-left: 2px solid #38bdf8;
+  color: var(--muted);
+  font-size: 13px;
+  font-style: italic;
+  line-height: 1.4;
+  user-select: text;
+}
+#askbtns { display: flex; gap: 8px; margin-bottom: 10px; }
+#askbtns button {
+  padding: 8px 16px;
+  border-radius: 9999px;
+  border: 1px solid color-mix(in srgb, #38bdf8 55%, transparent);
+  background: color-mix(in srgb, #38bdf8 16%, var(--bg));
+  color: #38bdf8;
+  font: 600 13px/1 "Inter", "Cantarell", system-ui, sans-serif;
+  cursor: pointer;
+}
+#askbtns button:hover { background: color-mix(in srgb, #38bdf8 32%, var(--bg)); }
+#askbox {
+  width: 100%;
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 9999px;
+  border: 1px solid var(--edge);
+  background: color-mix(in srgb, #ffffff 5%, var(--bg));
+  outline: none;
+  color: var(--fg);
+  font: 500 13px/1 "Inter", "Cantarell", system-ui, sans-serif;
+  user-select: text;
+}
+#askbox:focus { border-color: color-mix(in srgb, #38bdf8 60%, transparent); }
+#askbox::placeholder { color: var(--muted); }
+
+/* ---- music playing: the idle orb flickers through colours; hover shows the track, a level animation and a pause button ---- */
+#pill[data-state="idle"][data-music="1"] { opacity: 0.95; }
+#pill[data-state="idle"][data-music="1"] #orb { animation: musicflick 3.2s steps(1, end) infinite; transition: background 500ms var(--ease), color 500ms var(--ease); }
+@keyframes musicflick {
+  0%   { background: color-mix(in srgb, #34d399 30%, var(--bg)); color: #34d399; }
+  20%  { background: color-mix(in srgb, #38bdf8 30%, var(--bg)); color: #38bdf8; }
+  40%  { background: color-mix(in srgb, #a78bfa 30%, var(--bg)); color: #a78bfa; }
+  60%  { background: color-mix(in srgb, #f472b6 30%, var(--bg)); color: #f472b6; }
+  80%  { background: color-mix(in srgb, #fbbf24 30%, var(--bg)); color: #fbbf24; }
+  100% { background: color-mix(in srgb, #34d399 30%, var(--bg)); color: #34d399; }
+}
+#eq { display: none; flex: none; align-items: flex-end; gap: 3px; height: 22px; }
+#eq i { display: block; width: 4px; height: 100%; border-radius: 9999px; background: #34d399; transform-origin: bottom; animation: eqbar 900ms ease-in-out infinite; }
+#eq i:nth-child(2) { animation-duration: 700ms; background: #38bdf8; animation-delay: -200ms; }
+#eq i:nth-child(3) { animation-duration: 1100ms; background: #a78bfa; animation-delay: -450ms; }
+#eq i:nth-child(4) { animation-duration: 800ms; background: #f472b6; animation-delay: -100ms; }
+#eq i:nth-child(5) { animation-duration: 1000ms; background: #fbbf24; animation-delay: -600ms; }
+@keyframes eqbar { 0%, 100% { transform: scaleY(0.25); } 50% { transform: scaleY(1); } }
+#musicbtn {
+  display: none; flex: none; place-items: center; width: 36px; height: 36px; padding: 0; border-radius: 9999px; cursor: pointer;
+  border: 1px solid color-mix(in srgb, #34d399 55%, transparent);
+  background: color-mix(in srgb, #34d399 18%, var(--bg)); color: #34d399; transition: background 200ms var(--ease);
+}
+#musicbtn:hover { background: color-mix(in srgb, #34d399 34%, var(--bg)); }
+#musicbtn svg { width: 18px; height: 18px; display: block; }
+#pill[data-state="idle"][data-music="1"]:hover #eq { display: flex; }
+#pill[data-state="idle"][data-music="1"]:hover #musicbtn { display: grid; }
+#pill[data-state="idle"][data-music="1"]:hover #hint { max-width: 220px; overflow: hidden; text-overflow: ellipsis; color: var(--fg); }
+#pill[data-typing="1"] #eq, #pill[data-typing="1"] #musicbtn { display: none !important; }
+
+/* Paused: no colour flicker and no level animation, just a play button on hover to resume. */
+#pill[data-state="idle"][data-musicpaused="1"]:hover #musicbtn { display: grid; }
+#pill[data-state="idle"][data-musicpaused="1"]:hover #hint { max-width: 220px; overflow: hidden; text-overflow: ellipsis; color: var(--fg); }
+#pill[data-musicpaused="1"] #musicbtn { border-color: color-mix(in srgb, #a78bfa 55%, transparent); background: color-mix(in srgb, #a78bfa 18%, var(--bg)); color: #a78bfa; }
+#pill[data-musicpaused="1"] #musicbtn:hover { background: color-mix(in srgb, #a78bfa 34%, var(--bg)); }
+
+/* ---- next / previous: revealed when the pointer is on the pause/play button ---- */
+#mgroup { display: none; flex: none; align-items: center; gap: 6px; }
+#pill[data-state="idle"][data-music="1"]:hover #mgroup,
+#pill[data-state="idle"][data-musicpaused="1"]:hover #mgroup { display: flex; }
+#musicbtn { display: grid !important; }               /* the group controls visibility now */
+.mskip {
+  display: none; flex: none; place-items: center; width: 32px; height: 32px; padding: 0; border-radius: 9999px; cursor: pointer;
+  border: 1px solid var(--edge); background: color-mix(in srgb, var(--fg) 10%, var(--bg)); color: var(--fg);
+  transition: background 200ms var(--ease);
+}
+.mskip:hover { background: color-mix(in srgb, var(--fg) 22%, var(--bg)); }
+.mskip svg { width: 16px; height: 16px; display: block; }
+#mgroup:hover .mskip { display: grid; }
+#pill[data-state="idle"][data-music="1"]:hover #hint,
+#pill[data-state="idle"][data-musicpaused="1"]:hover #hint { max-width: 150px; }
+#pill[data-typing="1"] #mgroup { display: none !important; }
