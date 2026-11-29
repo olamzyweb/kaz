@@ -1,0 +1,143 @@
+assistant:
+  name: "KAZ AI"
+  version: "0.2.0"
+  creator: "TMB"
+  user_name: "Boss"   # How KAZ addresses you (override in ~/.config/kaz-ai/config.yaml or KAZ_USER_NAME)
+
+hotkey:
+  key: "Super+Space"
+  portal_id: "kaz-ai-hotkey"
+
+audio:
+  stt_threads: 2
+  vad_threads: 1
+
+vad:
+  threshold: 0.5
+  min_speech_ms: 250
+  min_silence_ms: 650
+  speech_pad_ms: 250
+
+monitor:
+  enabled: true              # charger / battery / Wi-Fi / phone-plugged alerts
+  posture_minutes: 45        # spoken stretch reminder after this much active use; 0 = off
+  idle_suspend_minutes: 0    # auto-suspend the PC after this much idle time; 0 = never
+
+conversation:
+  enabled: true
+  idle_timeout_seconds: 12
+
+resources:
+  max_cpu_threads: 2
+  stt_threads: 2
+  vad_threads: 1
+
+ai:
+  host: "http://127.0.0.1:11434"   # local Ollama: last resort + screenshots that must stay on this PC
+  timeout: 60
+  local_threads: 6
+  vision_provider: "auto"          # "local" = screenshots never leave the PC; "auto" = cloud vision (Gemini), local as backup
+  vision_local_timeout: 30
+  gemini_grounding: true           # try Google Search grounding for research; auto-skips if the key has no quota for it
+  gemini_grounding_model: "gemini-3.5-flash-lite"
+
+  # Cloud providers. A provider is used only if its key is in .env.
+  providers:
+    groq:       { base_url: "https://api.groq.com/openai/v1", key_env: "GROQ_API_KEY", timeout: 15 }
+    gemini:     { base_url: "https://generativelanguage.googleapis.com/v1beta/openai", key_env: "GEMINI_API_KEY", timeout: 30,
+                  via_hosts: ["www.google.com"] }   # this network black-holes Gemini's default IPs; reach it via a working Google address
+    openrouter: { base_url: "https://openrouter.ai/api/v1", key_env: "OPENROUTER_API_KEY", timeout: 20 }
+
+  # Who handles what. Each tier is tried in order; the next entry is used if one is rate-limited or down.
+  # Ranked with scripts/probe_models.py (tool-calling accuracy + speed on real KAZ commands).
+  routing:
+    simple:                       # short commands, chit-chat: Groq is the fastest
+      - "groq:openai/gpt-oss-20b"
+      - "groq:openai/gpt-oss-120b"
+      - "gemini:gemini-3.5-flash-lite"
+      - "openrouter:apodex/apodex-1.1-mini:free"
+    general:                      # longer / thoughtful requests: OpenRouter first, then the others
+      - "openrouter:apodex/apodex-1.1-mini:free"
+      - "groq:openai/gpt-oss-120b"
+      - "gemini:gemini-3.5-flash-lite"
+    research:                     # answering from web results: Gemini first
+      - "gemini:gemini-3.5-flash-lite"
+      - "groq:openai/gpt-oss-120b"
+      - "openrouter:apodex/apodex-1.1-mini:free"
+    vision:                       # reading screenshots and images: Gemini
+      - "gemini:gemini-3.5-flash-lite"
+      - "openrouter:google/gemma-4-31b-it:free"
+
+models:
+  action:
+    provider: "ollama"
+    name: "qwen2.5:1.5b"
+    fallback: "gemma3:4b"
+  reasoning:
+    provider: "ollama"
+    name: "qwen2.5:1.5b"
+    fallback: "gemma3:4b"
+  vision:
+    provider: "ollama"
+    name: "gemma3:4b"
+    fallback: "qwen2.5:1.5b"
+
+speech:
+  stt:
+    engine: "faster-whisper"
+    provider: "groq"          # "groq" = Groq-hosted Whisper first (audio leaves the PC); local model is the automatic fallback. "local" = never leaves the PC
+    groq_model: "whisper-large-v3-turbo"
+    groq_timeout: 6
+    model: "base.en"          # ~1s per command on this CPU; "small" is ~4-5s but better with accents
+    beam_size: 1
+    unload_after_seconds: 300
+    language: "en"
+    max_duration: 30
+    stt_threads: 2
+  tts:
+    engine: "piper"
+    voice: "en_GB-cori-high"
+    speed: 1.05
+
+browser:
+  default: "brave-browser"
+  fallback: "google-chrome"
+
+location:
+  # Optional: pin your city and country if IP geolocation is inaccurate (e.g. behind a VPN).
+  # city: "London"
+  # country: "United Kingdom"
+
+typing:
+  speak_replies: false   # typed messages answer silently in the island card; true = also speak them
+
+notifications:
+  desktop_toasts: false   # true = also send GNOME toast notifications (old behaviour)
+
+privacy:
+  store_screenshots: false
+  cloud_ai: true   # text prompts go to OpenRouter; screenshots only if ai.vision_provider is "auto" or "openrouter"
+  store_conversations: true
+
+logging:
+  level: "INFO"
+  file: "~/.local/share/kaz-ai/logs/kaz-ai.log"
+
+memory:
+  db_path: "~/.local/share/kaz-ai/kaz-ai.db"
+
+permissions:
+  default_level: "safe"
+  require_confirmation:
+    - "send_email"
+    - "delete_file"
+    - "run_shell"
+    - "install_package"
+
+remote:
+  enabled: true     # phone remote: localhost-only server; reach it from your phone through `tailscale serve` (run `kaz-ai remote`)
+  port: 8765
+
+briefing:
+  push: true       # also push the morning briefing to your phone, not just on request
+  time: "07:30"     # local 24h time to push it

@@ -1,0 +1,16 @@
+[Unit]
+Description=KAZ AI daemon (voice assistant core)
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/kaz-ai start --daemon
+Restart=on-failure
+RestartSec=3
+Environment=PYTHONUNBUFFERED=1
+# Guardrail: this process must never balloon the way the old per-press toggle did (1.2 GB).
+MemoryMax=1500M
+
+[Install]
+WantedBy=graphical-session.target

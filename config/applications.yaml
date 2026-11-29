@@ -1,0 +1,64 @@
+applications:
+  chrome:
+    command: google-chrome
+    aliases: [chrome, browser, google-chrome, google-chrome-stable]
+    install_hint: "sudo dnf install google-chrome-stable"
+
+  brave:
+    command: brave-browser
+    aliases: [brave]
+
+  firefox:
+    command: firefox
+    aliases: [firefox, mozilla]
+
+  vscode:
+    command: code
+    aliases: [vscode, code, vs code, visual studio code]
+    install_hint: "Download from https://code.visualstudio.com/"
+
+  nautilus:
+    command: nautilus
+    aliases: [files, file manager, nautilus]
+
+  terminal:
+    command: gnome-terminal
+    aliases: [terminal, gnome-terminal, console]
+
+  downloads:
+    command: "xdg-open ~/Downloads"
+    aliases: [downloads, download folder]
+    is_directory: true
+
+  antigravity:
+    command: "~/.local/bin/antigravity"
+    aliases: [antigravity, agy, antigravity ide]
+    install_hint: "Installed in ~/.local/bin/antigravity"
+
+  whatsapp:
+    command: "xdg-open https://web.whatsapp.com"
+    aliases: [whatsapp, whatsapp web, wa]
+
+  spotify:
+    command: spotify
+    aliases: [spotify, music player]
+
+  rhythmbox:
+    command: rhythmbox
+    aliases: [rhythmbox, music]
+
+  vlc:
+    command: vlc
+    aliases: [vlc, media player]
+
+  discord:
+    command: discord
+    aliases: [discord]
+
+  slack:
+    command: slack
+    aliases: [slack]
+
+  obsidian:
+    command: obsidian
+    aliases: [obsidian, notes]

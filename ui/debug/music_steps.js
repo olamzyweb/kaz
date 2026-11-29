@@ -1,0 +1,52 @@
+// Dev-only: music indicator in idle + hover states (events pushed by music_test.py).
+module.exports = async ({ send, sleep, evalJs, fs }) => {
+  const OUT = process.env.OUT;
+  await send("Emulation.setDefaultBackgroundColorOverride", { color: { r: 70, g: 70, b: 78, a: 1 } });
+  const shot = async (name) => { const r = await send("Page.captureScreenshot", { format: "png", clip: { x: 80, y: 0, width: 400, height: 80, scale: 2 } }); fs.writeFileSync(`${OUT}/${name}.png`, Buffer.from(r.data, "base64")); };
+  await sleep(1500);
+  console.log("STEP no music   data-music =", await evalJs("pill.dataset.music || 'none'"));
+  await shot("m0-no-music");
+  await sleep(2500);   // music event arrives at t=2s
+  console.log("STEP playing    data-music =", await evalJs("pill.dataset.music || 'none'"), "| hint:", await evalJs("hintEl.textContent"));
+  await shot("m1-playing-a"); await sleep(700); await shot("m1-playing-b");
+  console.log("STEP orb colour A/B:", await evalJs("getComputedStyle(document.getElementById('orb')).color"));
+  await evalJs("pill.classList.add('hovertest')");
+  // emulate hover with CDP mouse
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 280, y: 28 });
+  await sleep(900); await shot("m2-hover");
+  console.log("STEP hover      musicbtn display =", await evalJs("getComputedStyle(musicBtn).display"), "| eq display =", await evalJs("getComputedStyle(document.getElementById('eq')).display"));
+  console.log("STEP hover pill only: prev display =", await evalJs("getComputedStyle(mPrev).display"), "| next display =", await evalJs("getComputedStyle(mNext).display"));
+  await shot("m2a-pill-hover-no-skip");
+  const pb = JSON.parse(await evalJs("JSON.stringify(musicBtn.getBoundingClientRect())"));
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: pb.x + pb.width / 2, y: pb.y + pb.height / 2 });
+  await sleep(700);
+  console.log("STEP hover pause btn: prev display =", await evalJs("getComputedStyle(mPrev).display"), "| next display =", await evalJs("getComputedStyle(mNext).display"));
+  await shot("m2b-skip-revealed");
+  const nb = JSON.parse(await evalJs("JSON.stringify(mNext.getBoundingClientRect())"));
+  const nx = nb.x + nb.width / 2, ny = nb.y + nb.height / 2;
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: nx, y: ny });
+  await send("Input.dispatchMouseEvent", { type: "mousePressed", x: nx, y: ny, button: "left", clickCount: 1 });
+  await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: nx, y: ny, button: "left", clickCount: 1 });
+  await sleep(500);
+  const pr = JSON.parse(await evalJs("JSON.stringify(mPrev.getBoundingClientRect())"));
+  const px = pr.x + pr.width / 2, py = pr.y + pr.height / 2;
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: px, y: py });
+  await send("Input.dispatchMouseEvent", { type: "mousePressed", x: px, y: py, button: "left", clickCount: 1 });
+  await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: px, y: py, button: "left", clickCount: 1 });
+  await sleep(500);
+  const b = await evalJs("JSON.stringify(musicBtn.getBoundingClientRect())");
+  const r = JSON.parse(b);
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: r.x + r.width / 2, y: r.y + r.height / 2 });
+  await send("Input.dispatchMouseEvent", { type: "mousePressed", x: r.x + r.width / 2, y: r.y + r.height / 2, button: "left", clickCount: 1 });
+  await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: r.x + r.width / 2, y: r.y + r.height / 2, button: "left", clickCount: 1 });
+  await sleep(500);
+  console.log("STEP after pause click: data-music =", await evalJs("pill.dataset.music || 'none'"), "| paused =", await evalJs("pill.dataset.musicpaused || 'none'"), "| hint:", await evalJs("hintEl.textContent"));
+  await sleep(600); await shot("m3-paused-hover");
+  const r2 = JSON.parse(await evalJs("JSON.stringify(musicBtn.getBoundingClientRect())"));
+  const x = r2.x + r2.width / 2, y = r2.y + r2.height / 2;
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+  await send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
+  await send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
+  await sleep(400);
+  console.log("STEP after play click:  data-music =", await evalJs("pill.dataset.music || 'none'"));
+};

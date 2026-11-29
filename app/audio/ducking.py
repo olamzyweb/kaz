@@ -1,0 +1,182 @@
+"""Audio ducking helper module — smoothly ducks Spotify volume when active and tracks session announcements."""
+from __future__ import annotations
+
+import asyncio
+import re
+import subprocess
+import time
+from typing import Optional
+
+_last_spotify_track: str | None = None
+_announced_music_interrupt: bool = False
+
+def is_spotify_playing() -> bool:
+    """Checks if Spotify is running and currently playing music via MPRIS."""
+    try:
+        out = subprocess.check_output([
+            "gdbus", "call", "--session",
+            "--dest", "org.mpris.MediaPlayer2.spotify",
+            "--object-path", "/org/mpris/MediaPlayer2",
+            "--method", "org.freedesktop.DBus.Properties.Get",
+            "org.mpris.MediaPlayer2.Player", "PlaybackStatus"
+        ], text=True, timeout=2).strip()
+        return "Playing" in out
+    except Exception:
+        return False
+
+def get_spotify_volume() -> float:
+    """Returns Spotify volume as float (0.0 to 1.0)."""
+    try:
+        out = subprocess.check_output([
+            "gdbus", "call", "--session",
+            "--dest", "org.mpris.MediaPlayer2.spotify",
+            "--object-path", "/org/mpris/MediaPlayer2",
+            "--method", "org.freedesktop.DBus.Properties.Get",
+            "org.mpris.MediaPlayer2.Player", "Volume"
+        ], text=True, timeout=2).strip()
+        m = re.search(r"([\d\.]+)", out)
+        if m:
+            return float(m.group(1))
+    except Exception:
+        pass
+    return 1.0
+
+def get_spotify_track_title() -> str | None:
+    """Returns the title of the track currently playing on Spotify."""
+    try:
+        out = subprocess.check_output([
+            "gdbus", "call", "--session",
+            "--dest", "org.mpris.MediaPlayer2.spotify",
+            "--object-path", "/org/mpris/MediaPlayer2",
+            "--method", "org.freedesktop.DBus.Properties.Get",
+            "org.mpris.MediaPlayer2.Player", "Metadata"
+        ], text=True, timeout=2).strip()
+        m = re.search(r"'xesam:title':\s*<'([^']+)'>", out)
+        return m.group(1) if m else "Playing Music"
+    except Exception:
+        return None
+
+def should_announce_music_interrupt(vol_threshold: float = 0.35) -> bool:
+    """Returns True ONLY once per music session when Spotify is playing at HIGH volume (>= 35%)."""
+    global _last_spotify_track, _announced_music_interrupt
+    try:
+        if not is_spotify_playing():
+            _announced_music_interrupt = False
+            _last_spotify_track = None
+            return False
+
+        vol = get_spotify_volume()
+        if vol < vol_threshold:
+            return False
+
+        track = get_spotify_track_title()
+        if track != _last_spotify_track:
+            _last_spotify_track = track
+            _announced_music_interrupt = False
+
+        if not _announced_music_interrupt:
+            _announced_music_interrupt = True
+            return True
+
+        return False
+    except Exception:
+        return False
+
+def set_spotify_volume(val: float):
+    """Sets Spotify volume via MPRIS (0.0 to 1.0)."""
+    val = max(0.0, min(1.0, val))
+    try:
+        subprocess.run([
+            "gdbus", "call", "--session",
+            "--dest", "org.mpris.MediaPlayer2.spotify",
+            "--object-path", "/org/mpris/MediaPlayer2",
+            "--method", "org.freedesktop.DBus.Properties.Set",
+            "org.mpris.MediaPlayer2.Player", "Volume", f"<{val:.2f}>"
+        ], check=False, timeout=1)
+    except Exception:
+        pass
+
+def smooth_set_spotify_volume_sync(target_val: float, steps: int = 5, duration: float = 0.15):
+    """Ramps Spotify volume smoothly in steps (synchronous)."""
+    start_val = get_spotify_volume()
+    if abs(start_val - target_val) < 0.05:
+        set_spotify_volume(target_val)
+        return
+    step_delay = duration / max(1, steps)
+    for i in range(1, steps + 1):
+        v = start_val + (target_val - start_val) * (i / steps)
+        set_spotify_volume(v)
+        time.sleep(step_delay)
+
+async def smooth_set_spotify_volume_async(target_val: float, steps: int = 5, duration: float = 0.15):
+    """Ramps Spotify volume smoothly in steps (asynchronous)."""
+    start_val = get_spotify_volume()
+    if abs(start_val - target_val) < 0.05:
+        set_spotify_volume(target_val)
+        return
+    step_delay = duration / max(1, steps)
+    for i in range(1, steps + 1):
+        v = start_val + (target_val - start_val) * (i / steps)
+        set_spotify_volume(v)
+        await asyncio.sleep(step_delay)
+
+class AudioDucker:
+    _instance: Optional["AudioDucker"] = None
+
+    def __init__(self, duck_level: float = 0.15):
+        if duck_level > 1.0:
+            duck_level = duck_level / 100.0
+        self.duck_level = duck_level
+        self._ref_count = 0
+        self._saved_spotify_vol: float | None = None
+        self._was_playing = False
+        self._lock = asyncio.Lock()
+
+    @classmethod
+    def get_instance(cls, duck_level: float = 0.15) -> "AudioDucker":
+        if cls._instance is None:
+            cls._instance = cls(duck_level=duck_level)
+        return cls._instance
+
+    def duck(self):
+        """Synchronous duck with smooth volume ramp."""
+        if is_spotify_playing():
+            self._was_playing = True
+            if self._saved_spotify_vol is None:
+                self._saved_spotify_vol = get_spotify_volume()
+            if self._saved_spotify_vol > self.duck_level:
+                smooth_set_spotify_volume_sync(self.duck_level)
+
+    def restore(self):
+        """Synchronous restore with smooth volume ramp."""
+        if self._was_playing and self._saved_spotify_vol is not None:
+            smooth_set_spotify_volume_sync(self._saved_spotify_vol)
+            self._saved_spotify_vol = None
+            self._was_playing = False
+
+    async def async_duck(self):
+        async with self._lock:
+            self._ref_count += 1
+            if self._ref_count == 1:
+                if is_spotify_playing():
+                    self._was_playing = True
+                    if self._saved_spotify_vol is None:
+                        self._saved_spotify_vol = get_spotify_volume()
+                    if self._saved_spotify_vol > self.duck_level:
+                        await smooth_set_spotify_volume_async(self.duck_level)
+
+    async def async_restore(self):
+        async with self._lock:
+            if self._ref_count > 0:
+                self._ref_count -= 1
+            if self._ref_count == 0:
+                if self._was_playing and self._saved_spotify_vol is not None:
+                    await smooth_set_spotify_volume_async(self._saved_spotify_vol)
+                    self._saved_spotify_vol = None
+                    self._was_playing = False
+
+async def duck_spotify(duck_level: float = 0.15):
+    await AudioDucker.get_instance(duck_level=duck_level).async_duck()
+
+async def restore_spotify():
+    await AudioDucker.get_instance().async_restore()

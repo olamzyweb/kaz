@@ -1,0 +1,119 @@
+"""Configuration system for KAZ AI.
+
+Loads config/config.yaml + config/applications.yaml + env overrides.
+Supports ~/.config/kaz-ai/config.yaml user override and env vars.
+"""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Any, Dict
+import yaml
+from dotenv import load_dotenv
+
+load_dotenv()
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_CONFIG = PROJECT_ROOT / "config" / "config.yaml"
+APP_CONFIG = PROJECT_ROOT / "config" / "applications.yaml"
+USER_CONFIG_DIR = Path.home() / ".config" / "kaz-ai"
+USER_CONFIG = USER_CONFIG_DIR / "config.yaml"
+
+def _load_yaml(path: Path) -> Dict[str, Any]:
+    if not path.exists():
+        return {}
+    with open(path, "r") as f:
+        return yaml.safe_load(f) or {}
+
+def _deep_merge(base: Dict[str, Any], override: Dict[str, Any]) -> Dict[str, Any]:
+    result = dict(base)
+    for k, v in override.items():
+        if k in result and isinstance(result[k], dict) and isinstance(v, dict):
+            result[k] = _deep_merge(result[k], v)
+        else:
+            result[k] = v
+    return result
+
+def _expand_paths(obj: Any) -> Any:
+    if isinstance(obj, str) and obj.startswith("~"):
+        return os.path.expanduser(obj)
+    if isinstance(obj, dict):
+        return {k: _expand_paths(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_expand_paths(x) for x in obj]
+    return obj
+
+class Config:
+    def __init__(self, data: Dict[str, Any]):
+        self._data = _expand_paths(data)
+        # env overrides
+        if os.getenv("OLLAMA_HOST"):
+            self._data.setdefault("ai", {})["host"] = os.getenv("OLLAMA_HOST")
+        # support both new and legacy env vars
+        hotkey_env = os.getenv("KAZ_AI_HOTKEY") or os.getenv("TMB_AI_HOTKEY")
+        if hotkey_env:
+            self._data.setdefault("hotkey", {})["key"] = hotkey_env
+        user_name_env = os.getenv("KAZ_USER_NAME")
+        if user_name_env:
+            self._data.setdefault("assistant", {})["user_name"] = user_name_env
+
+    @classmethod
+    def load(cls) -> "Config":
+        data = _load_yaml(DEFAULT_CONFIG)
+        apps = _load_yaml(APP_CONFIG)
+        if apps:
+            # merge applications into main config under 'applications'
+            data = _deep_merge(data, apps)
+        user = _load_yaml(USER_CONFIG)
+        if user:
+            data = _deep_merge(data, user)
+        return cls(data)
+
+    def get(self, key: str, default: Any = None) -> Any:
+        parts = key.split(".")
+        cur = self._data
+        for p in parts:
+            if isinstance(cur, dict) and p in cur:
+                cur = cur[p]
+            else:
+                return default
+        return cur
+
+    def all(self) -> Dict[str, Any]:
+        return self._data
+
+    def model_config(self, name: str) -> Dict[str, Any]:
+        return self.get(f"models.{name}", {})
+
+    @property
+    def assistant_name(self) -> str:
+        return self.get("assistant.name", "KAZ AI")
+
+    @property
+    def user_name(self) -> str:
+        return self.get("assistant.user_name", "Boss") or "Boss"
+
+    @property
+    def creator_name(self) -> str:
+        return self.get("assistant.creator", "TMB") or "TMB"
+
+    @property
+    def hotkey(self) -> str:
+        return self.get("hotkey.key", "Super+Space")
+
+    @property
+    def ai_host(self) -> str:
+        return self.get("ai.host", "http://127.0.0.1:11434")
+
+    @property
+    def db_path(self) -> Path:
+        return Path(self.get("memory.db_path", "~/.local/share/kaz-ai/kaz-ai.db")).expanduser()
+
+# singleton
+_config: Config | None = None
+
+def get_config() -> Config:
+    global _config
+    if _config is None:
+        _config = Config.load()
+    return _config
