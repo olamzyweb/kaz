@@ -217,7 +217,8 @@ It listens on `127.0.0.1:8765` only and uses **Tailscale Serve** for private HTT
 #### C. How to Use the Mobile App
 
 - **Voice Commands**: Tap the large **Mic** button, speak your request, and tap to send. KAZ transcribes your audio, runs the command on your laptop, and replies in KAZ's Piper voice.
-- **Typed Commands**: Tap the keyboard icon to type commands. Use the **Speaker** button in the top bar to toggle whether typed replies are also spoken aloud on your phone.
+- **Typed Commands & Quick Chips**: Tap the keyboard icon to type commands (or tap any quick chip such as *Daily briefing*, *Read unread emails*, *List my follow-ups*, *End of day wrap-up*, or *Start interview copilot*). Use the **Speaker** button in the top bar to toggle whether typed replies are also spoken aloud on your phone.
+- **Full PA Tools on Mobile**: Everything KAZ can do on your laptop works from your phone too, including unread email triage, calendar sync, contact/follow-up tracking, starting/stopping Interview Copilot, and chained multi-step commands (`"and then"`).
 - **Music & Volume Control**: When music is playing on your laptop, the music bar appears with **Previous**, **Play/Pause**, **Next**, and a **Volume** slider.
 - **Screenshots**: Asking KAZ to take a screenshot attaches a thumbnail in the mobile chat so you can inspect your laptop screen from your phone.
 - **Notifications**: Tap the **Bell** icon in the top bar to enable Web Push alerts (such as morning briefings configured under `briefing.time` in `config/config.yaml` and system alerts).
