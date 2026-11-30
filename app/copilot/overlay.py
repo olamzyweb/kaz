@@ -30,7 +30,12 @@ class CopilotOverlay:
 
     def show_answer(self, text: str) -> None:
         self.visible = True
-        self._overlay.show("Listening", text)
+        self._overlay.show("Listening", text[:120])
+        try:
+            from app.ui.bridge import send_reply
+            send_reply(text)
+        except Exception:
+            pass
 
     def show_state(self, state: str, text: str = "") -> None:
         self.visible = True
