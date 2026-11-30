@@ -277,6 +277,11 @@ ipcMain.on("ui:text", (_e, text) => {
 });
 ipcMain.on("ui:always-on-top", (_e, on) => applyAlwaysOnTop(!!on));
 ipcMain.on("ui:copy", (_e, text) => clipboard.writeText(String(text || "")));
+ipcMain.on("ui:settings", () => {
+  const { spawn } = require("child_process");
+  const bin = process.env.KAZ_AI_BIN || require("path").join(require("os").homedir(), ".local", "bin", "kaz-ai");
+  spawn(bin, ["settings"], { detached: true, stdio: "ignore" }).unref();
+});
 // Hover button -> ask the daemon to go into standby (it also stops this HUD).
 ipcMain.on("ui:shutdown", () => {
   const AI_SOCK = AI_SOCK_PATH;

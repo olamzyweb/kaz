@@ -166,7 +166,7 @@ body.compact #card, body.compact #ask { display: none !important; }
 
 /* ---- hover: the muted capsule offers a shutdown button ---- */
 #hint { display: none; flex: none; font-size: 13px; font-weight: 600; color: var(--muted); white-space: nowrap; }
-#power, #typebtn {
+#power, #typebtn, #settingsbtn {
   display: none;
   flex: none;
   place-items: center;
@@ -181,7 +181,14 @@ body.compact #card, body.compact #ask { display: none !important; }
   transition: background 200ms var(--ease);
 }
 #power:hover { background: color-mix(in srgb, #f87171 34%, var(--bg)); }
-#power svg, #typebtn svg { width: 18px; height: 18px; display: block; }
+#power svg, #typebtn svg, #settingsbtn svg { width: 18px; height: 18px; display: block; }
+#settingsbtn {
+  margin-left: 0;
+  color: #cbd5e1;
+  background: color-mix(in srgb, #94a3b8 14%, var(--bg));
+  border-color: color-mix(in srgb, #94a3b8 32%, transparent);
+}
+#settingsbtn:hover { background: color-mix(in srgb, #94a3b8 28%, var(--bg)); }
 #typebtn {
   border-color: color-mix(in srgb, #38bdf8 55%, transparent);
   background: color-mix(in srgb, #38bdf8 18%, var(--bg));
@@ -191,7 +198,7 @@ body.compact #card, body.compact #ask { display: none !important; }
 
 #pill[data-state="idle"]:hover { transform: scale(1); opacity: 1; padding: 0 8px 0 8px; gap: 12px; }
 #pill[data-state="idle"]:hover #hint { display: block; }
-#pill[data-state="idle"]:hover #power, #pill[data-state="idle"]:hover #typebtn { display: grid; }
+#pill[data-state="idle"]:hover #power, #pill[data-state="idle"]:hover #typebtn, #pill[data-state="idle"]:hover #settingsbtn { display: grid; }
 
 /* ---- typing ---- */
 #typebox {
@@ -211,7 +218,7 @@ body.compact #card, body.compact #ask { display: none !important; }
 #pill[data-typing="1"] { transform: scale(1); opacity: 1; width: 460px; padding: 0 16px 0 8px; border-color: color-mix(in srgb, #38bdf8 55%, transparent); }
 #pill[data-typing="1"] #typebox { display: block; }
 #pill[data-typing="1"] #body, #pill[data-typing="1"] #wave, #pill[data-typing="1"] #chip,
-#pill[data-typing="1"] #hint, #pill[data-typing="1"] #power, #pill[data-typing="1"] #typebtn { display: none !important; }
+#pill[data-typing="1"] #hint, #pill[data-typing="1"] #power, #pill[data-typing="1"] #typebtn, #pill[data-typing="1"] #settingsbtn { display: none !important; }
 
 /* ---- reply card (typed replies and long answers) ---- */
 #card {

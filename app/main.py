@@ -1681,6 +1681,7 @@ def _main_impl():
 
     p_remote = sub.add_parser("remote", help="Show the phone pairing link, or a one-time code with --code")
     p_remote.add_argument("--code", action="store_true", help="Print a 6-digit one-time code to pair the phone's home-screen app")
+    sub.add_parser("settings", help="Open the KAZ Settings Web UI in your browser")
     sub.add_parser("hide", help="Toggle hiding the HUD island (Super+Shift+H)")
     sub.add_parser("test-microphone", help="Test mic")
     sub.add_parser("test-model", help="Test Ollama model")
@@ -1760,6 +1761,37 @@ def _main_impl():
         print(f"Pairing code (valid 5 minutes, one use): {reply}" if reply and reply.isdigit() else "KAZ isn't running or the phone remote is off.")
     elif args.cmd == "remote":
         _print_remote_pairing()
+    elif args.cmd == "settings":
+        async def _open_settings():
+            import socket, webbrowser
+            from app.remote.server import RemoteServer, get_token
+            port = int(get_config().get("remote.port", 8765))
+            url = f"http://127.0.0.1:{port}/settings#t={get_token()}"
+            sock = socket.socket()
+            already_up = False
+            try:
+                sock.settimeout(0.5)
+                sock.connect(("127.0.0.1", port))
+                already_up = True
+            except OSError:
+                already_up = False
+            finally:
+                sock.close()
+            if already_up:
+                print(f"KAZ Settings UI: {url}")
+                webbrowser.open(url)
+                return
+            srv = RemoteServer(lambda _t, _c: asyncio.sleep(0, result=""), lambda: False, port=port)
+            await srv.start()
+            print(f"KAZ Settings UI running at: {url}\nPress Ctrl+C to stop.")
+            webbrowser.open(url)
+            try:
+                await asyncio.Event().wait()
+            except (asyncio.CancelledError, KeyboardInterrupt):
+                pass
+            finally:
+                await srv.stop()
+        asyncio.run(_open_settings())
     elif args.cmd == "type":
         from app.core.control import send_command
         reply = send_command("type")
