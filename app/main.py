@@ -1100,6 +1100,22 @@ async def handle_start(args):
                 from app.tools.copilot import toggle_copilot
                 ok, msg = await toggle_copilot()
                 return "ok" if ok else f"error: {msg}"
+            if cmd == "settings-get":
+                import json as _json
+                from app.core.settings_store import load_settings_payload
+                return _json.dumps(load_settings_payload())
+            if cmd.startswith("settings-save "):
+                import json as _json
+                from app.core.settings_store import SettingsUpdate, save_settings_payload
+                try:
+                    data = _json.loads(cmd[14:])
+                    saved = save_settings_payload(SettingsUpdate(**data))
+                    return _json.dumps(saved)
+                except Exception as e:
+                    return _json.dumps({"error": str(e)})
+            if cmd == "settings-open":
+                from app.ui.bridge import send
+                return "ok" if send({"type": "settings", "open": True}) else "no-hud"
             if cmd == "voice-note":
                 asyncio.create_task(_capture_voice_note(ctx))
                 return "ok"
@@ -1762,36 +1778,14 @@ def _main_impl():
     elif args.cmd == "remote":
         _print_remote_pairing()
     elif args.cmd == "settings":
-        async def _open_settings():
-            import socket, webbrowser
-            from app.remote.server import RemoteServer, get_token
-            port = int(get_config().get("remote.port", 8765))
-            url = f"http://127.0.0.1:{port}/settings#t={get_token()}"
-            sock = socket.socket()
-            already_up = False
-            try:
-                sock.settimeout(0.5)
-                sock.connect(("127.0.0.1", port))
-                already_up = True
-            except OSError:
-                already_up = False
-            finally:
-                sock.close()
-            if already_up:
-                print(f"KAZ Settings UI: {url}")
-                webbrowser.open(url)
-                return
-            srv = RemoteServer(lambda _t, _c: asyncio.sleep(0, result=""), lambda: False, port=port)
-            await srv.start()
-            print(f"KAZ Settings UI running at: {url}\nPress Ctrl+C to stop.")
-            webbrowser.open(url)
-            try:
-                await asyncio.Event().wait()
-            except (asyncio.CancelledError, KeyboardInterrupt):
-                pass
-            finally:
-                await srv.stop()
-        asyncio.run(_open_settings())
+        from app.core.control import send_command
+        reply = send_command("settings-open", timeout=3.0)
+        if reply == "ok":
+            print("Opened Settings dropdown in KAZ HUD.")
+        else:
+            from app.core.settings_store import ENV_PATH
+            from app.core.config import USER_CONFIG
+            print(f"KAZ HUD isn't running. User config: {USER_CONFIG} | Secrets: {ENV_PATH}")
     elif args.cmd == "type":
         from app.core.control import send_command
         reply = send_command("type")
