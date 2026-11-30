@@ -1,12 +1,14 @@
 """Tool and daemon lifecycle helpers for Interview Copilot."""
 from __future__ import annotations
 
+import logging
 from typing import Literal, Optional, Tuple
 from pydantic import BaseModel
 
 from app.copilot.overlay import CopilotOverlay
 from app.copilot.session import CopilotSession, build_session
 
+logger = logging.getLogger("kaz-ai.copilot")
 _session: Optional[CopilotSession] = None
 
 
@@ -31,10 +33,12 @@ async def start_copilot() -> Tuple[bool, str]:
         return True, "Interview Copilot is already running."
     if session.state == "paused":
         session.resume()
+        logger.info("Interview Copilot resumed")
         if session.overlay is not None:
             session.overlay.show_state("Listening", "Interview Copilot resumed.")
         return True, "Interview Copilot resumed."
     session.start()
+    logger.info("Interview Copilot started (listening to computer audio)")
     if session.overlay is not None:
         session.overlay.show_state("Listening", "Interview Copilot active. Listening to computer audio.")
     return True, "Interview Copilot started. Listening to computer audio."
@@ -45,6 +49,7 @@ async def stop_copilot() -> Tuple[bool, str]:
     if _session is None or _session.state in ("idle", "stopped"):
         return True, "Interview Copilot is not running."
     _session.stop()
+    logger.info("Interview Copilot stopped")
     if _session.overlay is not None:
         _session.overlay.hide()
     return True, "Interview Copilot stopped."
@@ -70,8 +75,15 @@ async def resume_copilot() -> Tuple[bool, str]:
 
 async def toggle_copilot() -> Tuple[bool, str]:
     if _session is not None and _session.state in ("listening", "paused"):
-        return await stop_copilot()
-    return await start_copilot()
+        ok, msg = await stop_copilot()
+    else:
+        ok, msg = await start_copilot()
+    try:
+        from app.ui.bridge import send_reply
+        send_reply(msg)
+    except Exception:
+        pass
+    return ok, msg
 
 
 def copilot_status_text() -> str:
