@@ -26,6 +26,11 @@ Currently built and tested for **Fedora Linux (GNOME + Wayland)**, with a modula
 
 ## Interview Copilot
 
+Start or stop Interview Copilot any of three ways:
+- **Hotkey**: Press `Super+I` (`Win+I`, runs `kaz-ai copilot-toggle`)
+- **Voice or Typed**: Say or type `"start interview copilot"` (or `"stop"`, `"pause"`, `"resume"`, `"interview copilot status"`)
+- **Standalone CLI**:
+
 ```bash
 python -m app.copilot.session status   # capture and transcription status
 python -m app.copilot.session start    # listen on the monitor source (Ctrl-C to stop)
@@ -143,6 +148,7 @@ On first `kaz-ai start`, GNOME asks to allow `Super+Space`. Approve it in **Sett
 Open **Settings -> Keyboard -> View and Customize Shortcuts -> Custom Shortcuts** and add:
 
 - **Toggle KAZ Voice**: Command `/path/to/kaz/.venv/bin/kaz-ai toggle`, Shortcut `Super+Space`
+- **Toggle Interview Copilot**: Command `/path/to/kaz/.venv/bin/kaz-ai copilot-toggle`, Shortcut `Super+I` (`Win+I`, auto-registered on `kaz-ai start`)
 - **Ask KAZ About Highlighted Text**: Command `/path/to/kaz/.venv/bin/kaz-ai ask`, Shortcut `Super+Shift+E`
 - **Type to KAZ**: Command `/path/to/kaz/.venv/bin/kaz-ai type`, Shortcut `Super+Shift+K` (optional)
 

@@ -304,6 +304,7 @@ def _ensure_tools_registered(reg):
     from app.tools.timer_alarm import CancelTimersArgs, cancel_timers
     from app.tools.daily import (SystemStatusArgs, system_status, ConvertCurrencyArgs, convert_currency, DraftEmailArgs, draft_email,
                                  BriefingArgs, daily_briefing, EmptyArgs as LockArgs, lock_screen, DarkModeArgs, set_dark_mode)
+    from app.tools.copilot import InterviewCopilotArgs, interview_copilot_tool
 
     tools_to_reg = [
         ("system_status", "Report battery level, memory, storage space, Wi-Fi, uptime (what: battery, memory, disk, wifi, all)", SystemStatusArgs, system_status, PermissionLevel.SAFE),
@@ -350,6 +351,7 @@ def _ensure_tools_registered(reg):
         ("play_spotify", "Play a song, artist, album, or playlist on Spotify", PlaySpotifyArgs, play_spotify, PermissionLevel.SAFE),
         ("add_journal_entry", "Record note/journal entry of plans or thoughts discussed", AddJournalEntryArgs, add_journal_entry, PermissionLevel.SAFE),
         ("search_journal", "Search notes and journal entries by keyword or date", SearchJournalArgs, search_journal_entries, PermissionLevel.SAFE),
+        ("interview_copilot", "Start, stop, pause, resume, toggle, or check status of Interview Copilot (live answers from computer audio)", InterviewCopilotArgs, interview_copilot_tool, PermissionLevel.SAFE),
     ]
 
     for name, desc, args_cls, fn, perm in tools_to_reg:
@@ -610,6 +612,30 @@ async def process_user_command(cmd: str, overlay, tts, reg, router) -> str:
         await tts.speak(msg)
         await _enter_standby(tts)
         return msg
+
+    # Interview Copilot voice/typed fast handlers
+    if "copilot" in low or "interview copilot" in low:
+        if any(w in low for w in ("stop", "close", "end", "turn off", "disable", "kill", "exit")):
+            action = "stop"
+        elif "pause" in low:
+            action = "pause"
+        elif "resume" in low or "continue" in low:
+            action = "resume"
+        elif "status" in low:
+            action = "status"
+        elif any(w in low for w in ("start", "spin up", "launch", "open", "turn on", "enable", "run", "activate")) or low.strip() in ("copilot", "interview copilot"):
+            action = "start"
+        else:
+            action = None
+        if action is not None:
+            res = await reg.call("interview_copilot", {"action": action})
+            msg = res.get("result", res.get("error", f"Interview Copilot {action}."))
+            print(f"KAZ: {msg}")
+            _conversation_history.append({"role": "assistant", "content": msg})
+            conv_mgr.add_message("assistant", msg)
+            overlay.update("Speaking" if action != "start" else "Listening", msg)
+            await tts.speak(msg)
+            return msg
 
     # Cancel timers/alarms must be checked before the media shortcut below, which also reacts to "stop".
     if re.search(r"\b(stop|cancel|clear|delete|remove|turn off|dismiss|kill)\b.*\b(alarms?|timers?)\b", low):
@@ -986,6 +1012,12 @@ async def handle_start(args):
         async def on_command(cmd: str) -> str:
             if cmd == "toggle":
                 return await _toggle_session(ctx)
+            if cmd == "copilot-toggle":
+                if _quiet:
+                    await _wake()
+                from app.tools.copilot import toggle_copilot
+                ok, msg = await toggle_copilot()
+                return "ok" if ok else f"error: {msg}"
             if cmd.startswith("text "):
                 return await _handle_typed(ctx, cmd[5:].strip())
             if cmd == "ask":
@@ -1535,6 +1567,7 @@ def _main_impl():
     sub.add_parser("test-model", help="Test Ollama model")
     sub.add_parser("test-hotkey", help="Test hotkey")
     sub.add_parser("toggle", help="Toggle assistant (for hotkey manual setup)")
+    sub.add_parser("copilot-toggle", help="Toggle Interview Copilot (bound to Super+I / Win+I)")
     sub.add_parser("type", help="Open the typing box in the HUD (bind this to a shortcut)")
     sub.add_parser("ask", help="Ask KAZ about the text you highlighted (bind this to a shortcut)")
 
@@ -1580,6 +1613,13 @@ def _main_impl():
         asyncio.run(handle_start(args))
     elif args.cmd == "toggle":
         asyncio.run(handle_toggle())
+    elif args.cmd == "copilot-toggle":
+        from app.core.control import send_command
+        reply = send_command("copilot-toggle", timeout=5.0)
+        if reply is None:
+            print("KAZ isn't running. Press Super+Space once to start it.")
+        else:
+            print(reply)
     elif args.cmd == "ask":
         from app.core.control import send_command
         reply = send_command("ask", timeout=6.0)

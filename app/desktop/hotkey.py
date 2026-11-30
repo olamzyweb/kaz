@@ -28,29 +28,71 @@ class HotkeyManager:
         self._callback = callback
 
     async def register(self) -> tuple[bool, str]:
-        import subprocess, shutil
+        import ast
+        import shutil
+        import subprocess
+        from pathlib import Path
+
         if shutil.which("gsettings"):
             try:
                 # Unbind default GNOME input source switcher on Super+Space
                 subprocess.run(["gsettings", "set", "org.gnome.desktop.wm.keybindings", "switch-input-source", "[]"], timeout=3)
                 subprocess.run(["gsettings", "set", "org.gnome.desktop.wm.keybindings", "switch-input-source-backward", "[]"], timeout=3)
 
-                # Ensure kaz-ai custom keybinding path is in custom-keybindings list using standard GNOME custom0 path
-                out = subprocess.check_output(["gsettings", "get", "org.gnome.settings-daemon.plugins.media-keys", "custom-keybindings"], text=True)
-                path = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0/"
+                kaz_bin = shutil.which("kaz-ai") or str(Path.home() / ".local" / "bin" / "kaz-ai")
+                out = subprocess.check_output(
+                    ["gsettings", "get", "org.gnome.settings-daemon.plugins.media-keys", "custom-keybindings"],
+                    text=True,
+                )
                 try:
-                    import ast
                     bindings = ast.literal_eval(out.strip()) if out.strip() and out.strip() != "@as []" else []
-                    if path not in bindings:
-                        bindings.append(path)
-                        subprocess.run(["gsettings", "set", "org.gnome.settings-daemon.plugins.media-keys", "custom-keybindings", str(bindings)], timeout=3)
                 except Exception:
-                    subprocess.run(["gsettings", "set", "org.gnome.settings-daemon.plugins.media-keys", "custom-keybindings", f"['{path}']"], timeout=3)
+                    bindings = []
 
-                subprocess.run(["gsettings", "set", f"org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:{path}", "name", "KAZ AI"], timeout=3)
-                subprocess.run(["gsettings", "set", f"org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:{path}", "command", "/home/toluwanibakare/.local/bin/kaz-ai toggle"], timeout=3)
-                subprocess.run(["gsettings", "set", f"org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:{path}", "binding", "<Super>space"], timeout=3)
-                return True, f"Hotkey {self.key} (Windows Key + Spacebar) registered in GNOME settings."
+                def _ensure_binding(default_path: str, name: str, command: str, binding: str) -> None:
+                    target_path = None
+                    for existing in bindings:
+                        try:
+                            existing_cmd = subprocess.check_output(
+                                ["gsettings", "get", f"org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:{existing}", "command"],
+                                text=True,
+                            ).strip().strip("'")
+                            if existing_cmd == command or existing_cmd.endswith(command.split()[-1]):
+                                target_path = existing
+                                break
+                        except Exception:
+                            continue
+                    if target_path is None:
+                        target_path = default_path
+                        if target_path not in bindings:
+                            idx = 0
+                            while f"/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom{idx}/" in bindings and idx < 20:
+                                idx += 1
+                            if target_path in bindings:
+                                target_path = f"/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom{idx}/"
+                            bindings.append(target_path)
+
+                    subprocess.run(["gsettings", "set", f"org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:{target_path}", "name", name], timeout=3)
+                    subprocess.run(["gsettings", "set", f"org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:{target_path}", "command", command], timeout=3)
+                    subprocess.run(["gsettings", "set", f"org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:{target_path}", "binding", binding], timeout=3)
+
+                _ensure_binding(
+                    "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0/",
+                    "KAZ AI",
+                    f"{kaz_bin} toggle",
+                    "<Super>space",
+                )
+                _ensure_binding(
+                    "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom1/",
+                    "KAZ Interview Copilot",
+                    f"{kaz_bin} copilot-toggle",
+                    "<Super>i",
+                )
+                subprocess.run(
+                    ["gsettings", "set", "org.gnome.settings-daemon.plugins.media-keys", "custom-keybindings", str(bindings)],
+                    timeout=3,
+                )
+                return True, f"Hotkey {self.key} (Super+Space) and Interview Copilot (Super+I) registered in GNOME settings."
             except Exception as e:
                 logger.warning(f"gsettings bind error: {e}")
 
