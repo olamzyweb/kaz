@@ -305,6 +305,8 @@ def _ensure_tools_registered(reg):
     from app.tools.daily import (SystemStatusArgs, system_status, ConvertCurrencyArgs, convert_currency, DraftEmailArgs, draft_email,
                                  BriefingArgs, daily_briefing, EmptyArgs as LockArgs, lock_screen, DarkModeArgs, set_dark_mode)
     from app.tools.copilot import InterviewCopilotArgs, interview_copilot_tool
+    from app.inbox.triage import InboxTriageArgs, inbox_triage_tool
+    from app.voicenotes.service import VoiceNoteArgs, voice_note_tool
     from app.tools.email import SearchEmailArgs, ReadUnreadEmailsArgs, search_email, read_unread_emails
     from app.tools.calendar import SyncCalendarFeedArgs, sync_calendar_feed
     from app.tools.proactive import ProactiveBriefArgs, eod_wrapup_tool
@@ -358,7 +360,9 @@ def _ensure_tools_registered(reg):
         ("play_spotify", "Play a song, artist, album, or playlist on Spotify", PlaySpotifyArgs, play_spotify, PermissionLevel.SAFE),
         ("add_journal_entry", "Record note/journal entry of plans or thoughts discussed", AddJournalEntryArgs, add_journal_entry, PermissionLevel.SAFE),
         ("search_journal", "Search notes and journal entries by keyword or date", SearchJournalArgs, search_journal_entries, PermissionLevel.SAFE),
-        ("interview_copilot", "Start, stop, pause, resume, toggle, or check status of Interview Copilot (live answers from computer audio)", InterviewCopilotArgs, interview_copilot_tool, PermissionLevel.SAFE),
+        ("interview_copilot", "Start, stop, pause, resume, toggle, or check status of Interview Copilot (live answers from computer audio); action area drags a rectangle and answers from that part of the screen", InterviewCopilotArgs, interview_copilot_tool, PermissionLevel.SAFE),
+        ("inbox_triage", "Morning inbox triage: rank what needs an answer and draft replies for approval; never sends", InboxTriageArgs, inbox_triage_tool, PermissionLevel.SAFE),
+        ("create_voice_note_task", "Record a short voice note and create a task from it, with a due date when one was stated", VoiceNoteArgs, voice_note_tool, PermissionLevel.SAFE),
         ("search_email", "Search emails by subject, sender, or body", SearchEmailArgs, search_email, PermissionLevel.SAFE),
         ("read_unread_emails", "Read recent unread emails from inbox", ReadUnreadEmailsArgs, read_unread_emails, PermissionLevel.SAFE),
         ("sync_calendar_feed", "Sync events from an ICS or CalDAV calendar feed URL", SyncCalendarFeedArgs, sync_calendar_feed, PermissionLevel.SAFE),
@@ -653,6 +657,19 @@ async def process_user_command(cmd: str, overlay, tts, reg, router) -> str:
             await tts.speak(msg)
             return msg
 
+    # Copilot area select: drag a rectangle, KAZ reads what is in it. A deliberate gesture, never
+    # called from the transcription hot path.
+    if re.search(r"\b(select an area|describe (?:this|that) area|what(?:'s| is) in this area|area select)\b", low):
+        question = cmd_clean if re.search(r"\b(what|why|how|which|error|problem)\b", low) else "What is shown here?"
+        res = await reg.call("interview_copilot", {"action": "area", "question": question})
+        msg = res.get("result", res.get("error", "I couldn't read that area."))
+        print(f"KAZ: {msg}")
+        _conversation_history.append({"role": "assistant", "content": msg})
+        conv_mgr.add_message("assistant", msg)
+        overlay.update("Speaking", msg[:120])
+        await tts.speak_sentences(msg)
+        return msg
+
     # Cancel timers/alarms must be checked before the media shortcut below, which also reacts to "stop".
     if re.search(r"\b(stop|cancel|clear|delete|remove|turn off|dismiss|kill)\b.*\b(alarms?|timers?)\b", low):
         scope = "alarms" if "alarm" in low and "timer" not in low else ("timers" if "timer" in low and "alarm" not in low else "all")
@@ -674,6 +691,32 @@ async def process_user_command(cmd: str, overlay, tts, reg, router) -> str:
         _conversation_history.append({"role": "assistant", "content": msg})
         overlay.update("Speaking", msg)
         await tts.speak(msg)
+        return msg
+
+    # Meeting notes: "summarise the meeting" after a recording has stopped. Uses the most recent
+    # folder under the meetings notes dir; if none exists, say so instead of inventing one.
+    if re.search(r"\b(notes|summary|summarise|summarize)\b.*\b(meeting|recording)\b", low):
+        from pathlib import Path as _Path
+        from app.meetings.notes import process_recording, save_notes_markdown, store_notes
+        from app.meetings.extract import to_markdown
+        notes_dir = _Path(str(get_config().get("meetings.notes_dir", "~/Documents/KAZ Meetings"))).expanduser()
+        folders = sorted((p for p in notes_dir.iterdir() if p.is_dir()),
+                         key=lambda p: p.stat().st_mtime, reverse=True) if notes_dir.is_dir() else []
+        if not folders:
+            msg = "I couldn't find a meeting recording to summarise."
+        else:
+            try:
+                notes, _transcript = await process_recording(folders[0])
+                path = save_notes_markdown(notes)
+                store_notes(notes)
+                msg = to_markdown(notes) + f"\nSaved to {path}."
+            except Exception as e:
+                msg = f"I couldn't make notes from that recording: {e}"
+        print(f"KAZ: {msg}")
+        _conversation_history.append({"role": "assistant", "content": msg})
+        conv_mgr.add_message("assistant", msg)
+        overlay.update("Speaking", msg[:120])
+        await tts.speak_sentences(msg)
         return msg
 
     # Briefing must be checked before the calendar shortcut below (which also reacts to "my day").
@@ -852,6 +895,14 @@ async def process_user_command(cmd: str, overlay, tts, reg, router) -> str:
         import datetime
         date_str = datetime.datetime.now().strftime("%A, %B %d, %Y")
         msg = f"Today is {date_str}, {user_name}."
+        print(f"KAZ: {msg}")
+        _conversation_history.append({"role": "assistant", "content": msg})
+        overlay.update("Speaking", msg)
+        await tts.speak(msg)
+        return msg
+    elif any(k in low for k in ("take a voice note", "voice note", "note to self")):
+        res = await reg.call("create_voice_note_task", {})
+        msg = res.get("result", res.get("error", "I couldn't capture that voice note."))
         print(f"KAZ: {msg}")
         _conversation_history.append({"role": "assistant", "content": msg})
         overlay.update("Speaking", msg)
@@ -1049,6 +1100,9 @@ async def handle_start(args):
                 from app.tools.copilot import toggle_copilot
                 ok, msg = await toggle_copilot()
                 return "ok" if ok else f"error: {msg}"
+            if cmd == "voice-note":
+                asyncio.create_task(_capture_voice_note(ctx))
+                return "ok"
             if cmd.startswith("text "):
                 return await _handle_typed(ctx, cmd[5:].strip())
             if cmd == "ask":
@@ -1123,8 +1177,9 @@ async def handle_start(args):
 
         from app.memory.calendar import watch_calendar_reminders
         asyncio.create_task(watch_calendar_reminders())
-        from app.tools.daily import schedule_daily_briefing_push
+        from app.tools.daily import schedule_daily_briefing_push, schedule_watcher_alerts
         asyncio.create_task(schedule_daily_briefing_push())
+        asyncio.create_task(schedule_watcher_alerts())
         from app.tools.proactive import watch_proactive_pa
         asyncio.create_task(watch_proactive_pa(tts=ctx.tts, overlay=ctx.overlay, is_quiet=is_quiet))
 
@@ -1430,6 +1485,23 @@ class TypedReplyTTS:
 _text_task: asyncio.Task | None = None
 _remote_server = None
 
+async def _capture_voice_note(ctx) -> None:
+    """Super+N: record a voice note, make a task from it, speak the result.
+
+    Runs in the background: the hotkey command returns at once, and the
+    recording itself takes up to the configured max duration.
+    """
+    from app.voicenotes.service import capture_voice_note
+    try:
+        task = await capture_voice_note()
+        msg = f"Task added: {task['title']}, due {task['due_at'] or 'no due date'}."
+    except Exception as e:
+        msg = f"I couldn't capture that voice note: {e}"
+    print(f"KAZ: {msg}")
+    ctx.overlay.update("Speaking", msg)
+    await ctx.tts.speak(msg)
+
+
 async def _handle_typed(ctx, msg: str) -> str:
     global _text_task
     if _quiet:
@@ -1615,6 +1687,7 @@ def _main_impl():
     sub.add_parser("test-hotkey", help="Test hotkey")
     sub.add_parser("toggle", help="Toggle assistant (for hotkey manual setup)")
     sub.add_parser("copilot-toggle", help="Toggle Interview Copilot (bound to Super+I / Win+I)")
+    sub.add_parser("voice-note", help="Record a voice note and create a task (bound to Super+N)")
     sub.add_parser("type", help="Open the typing box in the HUD (bind this to a shortcut)")
     sub.add_parser("ask", help="Ask KAZ about the text you highlighted (bind this to a shortcut)")
 
@@ -1667,6 +1740,13 @@ def _main_impl():
             print("KAZ isn't running. Press Super+Space once to start it.")
         else:
             print(reply)
+    elif args.cmd == "voice-note":
+        from app.core.control import send_command
+        reply = send_command("voice-note", timeout=5.0)
+        if reply is None:
+            print("KAZ isn't running. Press Super+Space once to start it.")
+        else:
+            print("Listening for your voice note...")
     elif args.cmd == "ask":
         from app.core.control import send_command
         reply = send_command("ask", timeout=6.0)

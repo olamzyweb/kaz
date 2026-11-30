@@ -88,11 +88,17 @@ class HotkeyManager:
                     f"{kaz_bin} copilot-toggle",
                     "<Super>i",
                 )
+                _ensure_binding(
+                    "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom2/",
+                    "KAZ Voice Note",
+                    f"{kaz_bin} voice-note",
+                    "<Super>n",
+                )
                 subprocess.run(
                     ["gsettings", "set", "org.gnome.settings-daemon.plugins.media-keys", "custom-keybindings", str(bindings)],
                     timeout=3,
                 )
-                return True, f"Hotkey {self.key} (Super+Space) and Interview Copilot (Super+I) registered in GNOME settings."
+                return True, f"Hotkey {self.key} (Super+Space), Interview Copilot (Super+I), and Voice Note (Super+N) registered in GNOME settings."
             except Exception as e:
                 logger.warning(f"gsettings bind error: {e}")
 

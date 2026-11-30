@@ -2,6 +2,7 @@
 Autopilot feature set for KAZ. Feature-first folder, one clear job per file."""
 from __future__ import annotations
 from app.copilot.answer import CopilotAnswerer, MockProvider, build_prompt
+from app.copilot.area_select import AreaSelector, SelectionState, select_area
 from app.copilot.capture import MonitorCapture, MonitorInfo, check_capture_available, default_monitor, list_monitors
 from app.copilot.cv import CVData, CVStore, parse_cv, read_cv
 from app.copilot.detect import Detection, detect, detect_language
@@ -14,6 +15,7 @@ from app.copilot.transcriber import CopilotTranscriber
 
 __all__ = [
     "CopilotAnswerer", "MockProvider", "build_prompt",
+    "AreaSelector", "SelectionState", "select_area",
     "MonitorCapture", "MonitorInfo", "check_capture_available", "default_monitor", "list_monitors",
     "CVData", "CVStore", "parse_cv", "read_cv",
     "Detection", "detect", "detect_language",

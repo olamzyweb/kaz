@@ -114,6 +114,27 @@ body { display: flex; flex-direction: column; justify-content: flex-start; align
 #pill[data-state="notice"]       { --accent: #67e8f9; }
 #pill[data-state="error"]        { --accent: #f87171; }
 
+/* ---- copilot compact view: orb only, draggable anywhere ---- */
+#pill[data-compact="1"][data-state] {
+  transform: scale(1);
+  opacity: 1;
+  padding: 0 8px;
+  gap: 0;
+  -webkit-app-region: drag;   /* the compact pill is the drag handle */
+  cursor: grab;
+}
+#pill[data-compact="1"] #body,
+#pill[data-compact="1"] #wave,
+#pill[data-compact="1"] #chip,
+#pill[data-compact="1"] #hint,
+#pill[data-compact="1"] #eq,
+#pill[data-compact="1"] #mgroup,
+#pill[data-compact="1"] #musicbtn,
+#pill[data-compact="1"] #typebtn,
+#pill[data-compact="1"] #power,
+#pill[data-compact="1"] #typebox { display: none !important; }
+body.compact #card, body.compact #ask { display: none !important; }
+
 /* ---- timers ---- */
 #chip {
   display: none;

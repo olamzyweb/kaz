@@ -13,7 +13,8 @@ _session: Optional[CopilotSession] = None
 
 
 class InterviewCopilotArgs(BaseModel):
-    action: Literal["start", "stop", "pause", "resume", "status", "toggle"] = "start"
+    action: Literal["start", "stop", "pause", "resume", "status", "toggle", "area"] = "start"
+    question: str = "What is shown here?"  # only used by the "area" action
 
 
 def get_copilot_session() -> Optional[CopilotSession]:
@@ -96,6 +97,20 @@ def copilot_status_text() -> str:
     )
 
 
+async def describe_selected_area(question: str) -> Tuple[bool, str]:
+    """Drag a rectangle on screen and answer the question from that area.
+
+    The drag is a deliberate user gesture: it blocks until release or
+    Escape, so never call it from the transcription hot path. Empty answer
+    means cancelled, capture failed, or Screen Assist is off.
+    """
+    session = _ensure_session()
+    answer = await session.screen_assist.describe_selected_area(question)
+    if not answer:
+        return True, "No area selected, or Screen Assist is off."
+    return True, answer
+
+
 async def interview_copilot_tool(args: InterviewCopilotArgs) -> Tuple[bool, str]:
     action = (args.action or "start").lower()
     if action == "start":
@@ -110,4 +125,6 @@ async def interview_copilot_tool(args: InterviewCopilotArgs) -> Tuple[bool, str]
         return await toggle_copilot()
     if action == "status":
         return True, copilot_status_text()
+    if action == "area":
+        return await describe_selected_area(args.question or "What is shown here?")
     return False, f"Unknown Interview Copilot action: {action}"
