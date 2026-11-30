@@ -16,6 +16,10 @@ Currently built and tested for **Fedora Linux (GNOME + Wayland)**, with a modula
 - **Screen Vision & OCR**: Capture and understand what is on your screen using multimodal vision (Gemini or local Ollama) and RapidOCR.
 - **Web Search & Grounded Answers**: Open URLs, search the web or YouTube, or get spoken factual answers (`web_answer`) with optional Google Search grounding.
 - **Productivity & Daily Tools**: Tasks and reminders, timers and alarms, calendar events, daily morning briefing, journal notes, weather, calculator, currency converter, voice dictation (`dictate_and_type`), and meeting recording (`record_meeting`).
+- **Inbox Triage** (`app/inbox/`): Each morning KAZ ranks Gmail by what needs an answer and drafts replies in your voice for approval. Drafts only, never sends. Needs a Gmail token; see `app/inbox/INTEGRATION.md` for the one time setup.
+- **Deadline Watcher** (`app/watcher/`): A config-driven list of domains, subscriptions, grants, hackathons and exams. The morning briefing flags what is overdue or due soon, and a daily HUD alert fires at the briefing time. Add your real items in `~/.config/kaz-ai/config.yaml`.
+- **Meeting Notes** (`app/meetings/`): Say "summarise the meeting" after a recording to transcribe it and extract decisions, action items with owners, and open questions, saved as markdown and stored in memory.
+- **Voice Notes to Tasks** (`app/voicenotes/`): Say "take a voice note" or press `Super+N` to record a short note, transcribe it, and create a task, with a due date when one was stated.
 - **Messaging & Email**: Pre-filled Gmail drafts and email sending (confirmation-gated), plus WhatsApp messaging and call initiation with contact disambiguation and confirmation.
 - **Spotify Integration**: Search and play songs, artists, albums, or playlists on Spotify.
 - **Electron HUD & System Monitor**: Floating status pill (`ui/`) plus proactive alerts for battery level, charger state, Wi-Fi, USB devices, and posture break reminders.
@@ -28,7 +32,7 @@ Currently built and tested for **Fedora Linux (GNOME + Wayland)**, with a modula
 
 Start or stop Interview Copilot any of three ways:
 - **Hotkey**: Press `Super+I` (`Win+I`, runs `kaz-ai copilot-toggle`)
-- **Voice or Typed**: Say or type `"start interview copilot"` (or `"stop"`, `"pause"`, `"resume"`, `"interview copilot status"`)
+- **Voice or Typed**: Say or type `"start interview copilot"` (or `"stop"`, `"pause"`, `"resume"`, `"interview copilot status"`). Say `"select an area"` to drag a rectangle and get an answer from that part of the screen.
 - **Standalone CLI**:
 
 ```bash
@@ -149,6 +153,7 @@ Open **Settings -> Keyboard -> View and Customize Shortcuts -> Custom Shortcuts*
 
 - **Toggle KAZ Voice**: Command `/path/to/kaz/.venv/bin/kaz-ai toggle`, Shortcut `Super+Space`
 - **Toggle Interview Copilot**: Command `/path/to/kaz/.venv/bin/kaz-ai copilot-toggle`, Shortcut `Super+I` (`Win+I`, auto-registered on `kaz-ai start`)
+- **Voice Note to Task**: Command `/path/to/kaz/.venv/bin/kaz-ai voice-note`, Shortcut `Super+N` (auto-registered on `kaz-ai start`)
 - **Ask KAZ About Highlighted Text**: Command `/path/to/kaz/.venv/bin/kaz-ai ask`, Shortcut `Super+Shift+E`
 - **Type to KAZ**: Command `/path/to/kaz/.venv/bin/kaz-ai type`, Shortcut `Super+Shift+K` (optional)
 
@@ -217,7 +222,8 @@ It listens on `127.0.0.1:8765` only and uses **Tailscale Serve** for private HTT
 #### C. How to Use the Mobile App
 
 - **Voice Commands**: Tap the large **Mic** button, speak your request, and tap to send. KAZ transcribes your audio, runs the command on your laptop, and replies in KAZ's Piper voice.
-- **Typed Commands**: Tap the keyboard icon to type commands. Use the **Speaker** button in the top bar to toggle whether typed replies are also spoken aloud on your phone.
+- **Typed Commands & Quick Chips**: Tap the keyboard icon to type commands (or tap any quick chip such as *Daily briefing*, *Read unread emails*, *List my follow-ups*, *End of day wrap-up*, or *Start interview copilot*). Use the **Speaker** button in the top bar to toggle whether typed replies are also spoken aloud on your phone.
+- **Full PA Tools on Mobile**: Everything KAZ can do on your laptop works from your phone too, including unread email triage, calendar sync, contact/follow-up tracking, starting/stopping Interview Copilot, and chained multi-step commands (`"and then"`).
 - **Music & Volume Control**: When music is playing on your laptop, the music bar appears with **Previous**, **Play/Pause**, **Next**, and a **Volume** slider.
 - **Screenshots**: Asking KAZ to take a screenshot attaches a thumbnail in the mobile chat so you can inspect your laptop screen from your phone.
 - **Notifications**: Tap the **Bell** icon in the top bar to enable Web Push alerts (such as morning briefings configured under `briefing.time` in `config/config.yaml` and system alerts).
@@ -235,6 +241,7 @@ It listens on `127.0.0.1:8765` only and uses **Tailscale Serve** for private HTT
 | `kaz-ai start` | Start KAZ in interactive REPL + voice mode (`--daemon` for background service) |
 | `kaz-ai stop` / `status` | Stop or inspect a running KAZ daemon |
 | `kaz-ai toggle` | Trigger a voice listen/respond cycle (bind to `Super+Space`) |
+| `kaz-ai voice-note` | Record a voice note and create a task (bind to `Super+N`) |
 | `kaz-ai ask` | Grab highlighted text and ask KAZ about it |
 | `kaz-ai type` | Open typed input prompt to KAZ |
 | `kaz-ai hide` | Toggle HUD privacy visibility |
@@ -251,6 +258,7 @@ It listens on `127.0.0.1:8765` only and uses **Tailscale Serve** for private HTT
 - *"Play Starboy on Spotify"* / *"Pause music"* / *"Set volume to 40%"*
 - *"What is on my screen?"* / *"Take a screenshot"*
 - *"Remind me to push the release at 5 PM"*
+- *"Take a voice note"* / *"Summarise the meeting"* / *"Triage my inbox"*
 - *"What's on my calendar today?"*
 - *"What is the weather today?"*
 - *"Convert 100 USD to EUR"*

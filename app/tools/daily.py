@@ -160,6 +160,33 @@ async def daily_briefing(_args: BriefingArgs):
         pass
 
     try:
+        from app.watcher import get_overdue, get_upcoming_deadlines
+        today = datetime.date.today()
+        overdue = get_overdue(today)
+        soon = get_upcoming_deadlines(7, today)
+        if overdue:
+            parts.append("Overdue: " + "; ".join(i.label(today) for i in overdue) + ".")
+        if soon:
+            parts.append("Coming up in the next 7 days: " + "; ".join(i.label(today) for i in soon) + ".")
+    except Exception:
+        pass
+
+    try:
+        import asyncio
+        from app.inbox.triage import morning_triage
+        summary = await asyncio.to_thread(morning_triage)
+        if summary.ranked:
+            needs = [r for r in summary.ranked if r.needs_reply]
+            if needs:
+                top = needs[0]
+                parts.append(f"Inbox: {len(needs)} message{'s' if len(needs) != 1 else ''} need{'s' if len(needs) == 1 else ''} a reply. "
+                             f"Top one: {top.message.subject} from {top.message.sender}.")
+                if summary.drafts:
+                    parts.append(f"{len(summary.drafts)} reply draft{'s' if len(summary.drafts) != 1 else ''} saved for your approval. Nothing was sent.")
+    except Exception:
+        pass
+
+    try:
         from app.tools.timer_alarm import _active_timers
         if _active_timers:
             parts.append(f"{len(_active_timers)} timer or alarm is running.")
@@ -209,6 +236,30 @@ async def schedule_daily_briefing_push():
         except Exception:
             import logging
             logging.getLogger("kaz-ai.daily").exception("Morning briefing push failed")
+
+
+async def schedule_watcher_alerts():
+    """Daily watcher check at config `watcher.time` (or `briefing.time` when unset): HUD alerts for overdue
+    and upcoming deadlines. Same once-a-day pattern as the briefing push. Skipped when `watcher.enabled`
+    is false, and silent when nothing is due."""
+    import asyncio
+    from app.core.config import get_config
+    while True:
+        cfg = get_config()
+        if not cfg.get("watcher.enabled", True):
+            await asyncio.sleep(1800)
+            continue
+        target = _next_run(cfg.get("watcher.time", cfg.get("briefing.time", "07:30")))
+        remaining = (target - datetime.datetime.now()).total_seconds()
+        while remaining > 0:
+            await asyncio.sleep(min(remaining, 60))
+            remaining = (target - datetime.datetime.now()).total_seconds()
+        try:
+            from app.watcher import Watcher
+            await asyncio.to_thread(Watcher.from_config().check_and_alert)
+        except Exception:
+            import logging
+            logging.getLogger("kaz-ai.daily").exception("Watcher daily alert failed")
 
 # ---------------------------------------------------------------- lock + theme
 class EmptyArgs(BaseModel):

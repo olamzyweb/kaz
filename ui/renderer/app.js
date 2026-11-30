@@ -307,10 +307,18 @@ function clearCopilot() {
   renderCopilot();
   hideCopilot();
 }
+// Compact: orb-only pill, draggable anywhere. The main process already
+// resized the window before forwarding the event here, so this side
+// only flips the visuals: the feed card state plus the pill and body
+// compact classes, and hides the reply card, Ask panel and typing box.
 function setCopilotCompact(on) {
   copilotCompact = !!on;
   copilotEl.dataset.compact = copilotCompact ? "1" : "0";
   copilotCompactBtn.setAttribute("aria-pressed", copilotCompact ? "true" : "false");
+  if (copilotCompact) pill.dataset.compact = "1";
+  else delete pill.dataset.compact;
+  document.body.classList.toggle("compact", copilotCompact);
+  if (copilotCompact) { hideCard(); closeAsk(); closeTyping(); }
   settleShape();
 }
 function setCopilotPinned(on, notifyMain = true) {
@@ -337,6 +345,10 @@ copilotCloseBtn.addEventListener("click", hideCopilot);
 
 window.kaz.onEvent((evt) => {
   if (!evt || typeof evt !== "object") return;
+  if (evt.type === "copilot") {
+    if (typeof evt.compact === "boolean") setCopilotCompact(evt.compact);
+    return;
+  }
   if (evt.type === "state") {
     if (!started) { started = true; if (evt.state === "idle") KazSounds.play("startup"); }
     setState(evt.state, evt.text, evt.preview);

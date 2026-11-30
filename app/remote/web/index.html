@@ -238,7 +238,16 @@ async function api(path, body, method, signal) {
 }
 
 // ---- chips ----
-for (const c of ["What's the weather?", "Play some Afrobeats", "How's my battery?", "Take a screenshot", "What's on my calendar?"]) {
+for (const c of [
+  "Daily briefing",
+  "Read unread emails",
+  "What's on my calendar?",
+  "List my follow-ups",
+  "End of day wrap-up",
+  "Start interview copilot",
+  "Take a screenshot",
+  "What's the weather?"
+]) {
   const b = document.createElement("button"); b.type = "button"; b.textContent = c; b.onclick = () => sendText(c, true); $("chips").appendChild(b);
 }
 

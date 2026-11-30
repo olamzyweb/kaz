@@ -154,6 +154,28 @@ briefing:
   push: true       # also push the morning briefing to your phone, not just on request
   time: "07:30"     # local 24h time to push it
 
+inbox:   # morning inbox triage: rank what needs an answer, draft replies for approval, never sends
+  max_messages: 25        # most messages read per run
+  max_drafts: 10          # most reply drafts created per run
+  min_score_to_draft: 40  # ranked score at or above this gets a draft
+  lookback_query: "in:inbox newer_than:2d"
+  create_gmail_drafts: false  # true = also create the draft in Gmail via the API; false = local drafts only
+  user_name: "Toluwani"   # sign-off name used in drafts
+
+watcher:   # deadline and renewal watcher: domains, subscriptions, grants, hackathons, exams
+  enabled: true
+  warning_windows: [30, 14, 7, 1]  # days ahead to warn; urgency escalates 30, 14, 7, 1
+  items: []  # user fills in real items in ~/.config/kaz-ai/config.yaml; see app/watcher/INTEGRATION.md
+
+meetings:   # meeting notes: transcribe a recording and extract decisions, action items, open questions
+  notes_dir: "~/Documents/KAZ Meetings"  # where notes markdown is saved
+  min_words: 10                          # transcripts shorter than this are reported as too short, not summarised
+
+voicenotes:   # voice notes to tasks: record a short note, transcribe it, create a task
+  enabled: true
+  max_duration: 30        # seconds, cap for one voice note recording
+  hotkey: "Super+N"       # bound in app/desktop/hotkey.py next to the Super+I copilot launch
+  output_path: "/tmp/kaz-ai-voice-note.wav"
 proactive:
   eod_time: "18:00" # local 24h time for end-of-day wrap-up
 

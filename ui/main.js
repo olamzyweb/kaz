@@ -14,7 +14,9 @@ const DEMO = process.argv.includes("--demo");
 const SOCK = process.env.KAZ_UI_SOCK || path.join(process.env.XDG_RUNTIME_DIR || "/tmp", "kaz-ui.sock");
 const AI_SOCK_PATH = process.env.KAZ_AI_SOCK || path.join(process.env.XDG_RUNTIME_DIR || "/tmp", "kaz-ai.sock");
 const WIN_W = 560;
-const WIN_H = 420;
+const WIN_H = 420;   // taller window for the copilot Q and A feed card
+const COMPACT_W = 200;   // compact copilot view: orb only, draggable anywhere
+const COMPACT_H = 64;
 const TOP_GAP = 6;
 
 const ICON_NAMES = {
@@ -45,6 +47,8 @@ let win = null;
 let hudHidden = false;
 let tray = null;
 let server = null;
+let copilotCompact = false;    // copilot compact view: orb only
+let copilotOnTop = true;       // copilot always-on-top request
 
 function loadIcons() {
   const set = require("@iconify-json/solar/icons.json");
@@ -60,9 +64,27 @@ function loadIcons() {
 
 function placeWindow() {
   if (!win) return;
+  const w = copilotCompact ? COMPACT_W : WIN_W;
+  const h = copilotCompact ? COMPACT_H : WIN_H;
   const { workArea, bounds } = screen.getPrimaryDisplay();
-  const x = Math.round(bounds.x + (bounds.width - WIN_W) / 2);
-  win.setBounds({ x, y: workArea.y + TOP_GAP, width: WIN_W, height: WIN_H });
+  const x = Math.round(bounds.x + (bounds.width - w) / 2);
+  win.setBounds({ x, y: workArea.y + TOP_GAP, width: w, height: h });
+}
+
+// Apply the copilot window state (compact size, always on top) after a
+// copilot event, and forward the event to the renderer for the visual side.
+function applyCopilotEvent(evt) {
+  if (!win || win.isDestroyed()) return;
+  if (typeof evt.always_on_top === "boolean") {
+    copilotOnTop = evt.always_on_top;
+    win.setAlwaysOnTop(copilotOnTop, "screen-saver");
+  }
+  if (typeof evt.compact === "boolean" && evt.compact !== copilotCompact) {
+    copilotCompact = evt.compact;
+    try { win.setMovable(copilotCompact); } catch (_) { /* Linux may ignore this */ }
+    placeWindow();
+  }
+  win.webContents.send("event", evt);
 }
 
 function createWindow() {
@@ -135,8 +157,13 @@ function emit(evt) {
     }
     return;
   }
-  if (evt && evt.type === "copilot" && typeof evt.always_on_top === "boolean") {
-    applyAlwaysOnTop(evt.always_on_top);
+  if (evt && evt.type === "copilot") {
+    // Copilot window requests from app/copilot/overlay.py: always-on-top and
+    // compact view, both directions. Handled in the main process (window
+    // level and size) and forwarded to the renderer (compact visuals and
+    // the Q and A feed).
+    applyCopilotEvent(evt);
+    return;
   }
   if (win && !win.isDestroyed()) win.webContents.send("event", evt);
 }
