@@ -1,0 +1,117 @@
+"""Screen Assist and select-an-area for the Interview Copilot.
+
+Modes: off (never use the screen), manual (only when the caller hands over an
+image), smart (capture only when the question needs visual context). Captures
+reuse app.desktop.portal_screenshot, the Wayland-safe portal helper. Area
+select crops a captured screenshot with ffmpeg, so no image library is needed.
+"""
+from __future__ import annotations
+import base64
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from typing import Optional
+
+SCREEN_KEYWORDS = (
+    "screen", "this", "that", "code", "error", "chart", "table", "shown",
+    "display", "see", "look", "image", "window", "output", "line",
+)
+
+MODES = ("off", "manual", "smart")
+
+
+def needs_screen(question: str) -> bool:
+    """Smart-mode heuristic: does this question need to see the screen?"""
+    lowered = (question or "").lower()
+    return any(word in lowered for word in SCREEN_KEYWORDS)
+
+
+def capture_screenshot() -> Optional[Path]:
+    """One portal screenshot. None when the portal is unavailable or denied."""
+    try:
+        out = subprocess.check_output(
+            [sys.executable, "-m", "app.desktop.portal_screenshot"],
+            text=True, timeout=30, cwd=str(Path(__file__).resolve().parents[2]))
+    except Exception:
+        return None
+    try:
+        result = json.loads(out.strip().splitlines()[-1])
+    except Exception:
+        return None
+    if result.get("ok") and result.get("path"):
+        path = Path(result["path"])
+        return path if path.exists() else None
+    return None
+
+
+def to_jpeg_b64(image_path: str | Path) -> Optional[str]:
+    """Convert an image to JPEG bytes and base64 it. None when ffmpeg fails."""
+    src = Path(image_path)
+    if not src.exists() or not shutil.which("ffmpeg"):
+        return None
+    out = src.with_suffix(".jpg")
+    try:
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(src),
+                        "-q:v", "3", str(out)], check=True, timeout=30)
+        return base64.b64encode(out.read_bytes()).decode()
+    except Exception:
+        return None
+
+
+def capture_area(rect: tuple[int, int, int, int]) -> Optional[Path]:
+    """Capture the screen and crop to rect (x, y, width, height)."""
+    full = capture_screenshot()
+    if full is None:
+        return None
+    x, y, w, h = rect
+    out = full.with_name(f"{full.stem}-area{full.suffix}")
+    try:
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(full),
+                        "-vf", f"crop={w}:{h}:{x}:{y}", str(out)],
+                       check=True, timeout=30)
+    except Exception:
+        return None
+    return out if out.exists() else None
+
+
+class ScreenAssist:
+    def __init__(self, mode: str = "smart", router=None):
+        if mode not in MODES:
+            raise ValueError(f"screen_assist mode must be one of {MODES}")
+        self.mode = mode
+        self._router = router
+
+    @property
+    def router(self):
+        if self._router is None:
+            from app.ai.router import get_router
+            self._router = get_router()
+        return self._router
+
+    async def describe(self, question: str, image_path: str | Path) -> str:
+        """Read an image and answer the question from what it shows."""
+        b64 = to_jpeg_b64(image_path)
+        if b64 is None:
+            return ""
+        try:
+            return (await self.router.cloud_vision(
+                f"Answer this question from the image, briefly: {question}", b64)).strip()
+        except Exception:
+            return ""
+
+    async def context_for(self, question: str, image: Optional[str | Path] = None) -> str:
+        """Screen context for a question, or empty string when not used."""
+        if self.mode == "off":
+            return ""
+        if self.mode == "manual":
+            if image is None:
+                return ""
+            return await self.describe(question, image)
+        if not needs_screen(question):
+            return ""
+        shot = image or capture_screenshot()
+        if shot is None:
+            return ""
+        return await self.describe(question, shot)

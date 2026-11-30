@@ -20,6 +20,20 @@ Currently built and tested for **Fedora Linux (GNOME + Wayland)**, with a modula
 - **Spotify Integration**: Search and play songs, artists, albums, or playlists on Spotify.
 - **Electron HUD & System Monitor**: Floating status pill (`ui/`) plus proactive alerts for battery level, charger state, Wi-Fi, USB devices, and posture break reminders.
 - **Phone Remote**: Localhost web remote (`kaz-ai remote`) with 6-digit pairing, voice/text commands, and Web Push notifications (works over `tailscale serve`).
+- **Interview Copilot** (`app/copilot/`): live answers from computer audio during interviews and coding sessions. Captures the monitor source (never the microphone), transcribes rolling 4s chunks with Groq Whisper, detects questions and coding tasks, and answers in real time with the last Q and A pairs as follow-up context. Screen Assist (Off/Manual/Smart), select-an-area, CV-grounded answers (PDF/DOCX/text, never invents experience), always-on-top and compact view, start/stop shortcuts, and emergency stop. Stealth is best-effort only: GNOME on Wayland has no hide-from-screencast API, so the copilot hides itself with a hotkey (`Super+H`) or automatically while a PipeWire capture session is active. See `config/config.yaml` under `copilot:`.
+
+---
+
+## Interview Copilot
+
+```bash
+python -m app.copilot.session status   # capture and transcription status
+python -m app.copilot.session start    # listen on the monitor source (Ctrl-C to stop)
+python -m app.copilot.session start --mock --max-chunks 3  # smoke run, no keys needed
+python scripts/copilot_selftest.py     # mock self-test, asserts an answer lands first in the feed
+```
+
+Configure in `config/config.yaml` (`copilot:`) or `~/.config/kaz-ai/config.yaml`: chunk length, code language, follow-up context size, Screen Assist mode, audio source, CV path, hide hotkey. Transcription needs `GROQ_API_KEY` in `.env`; without it the copilot reports "Groq API key required" and transcribes nothing. Live capture needs PipeWire/PulseAudio (`pactl`) and `ffmpeg`, and is unverified outside Fedora.
 
 ---
 
