@@ -1,8 +1,9 @@
 """Calendar & Reminders Tools — interactive natural calendar flow for TMB."""
 from __future__ import annotations
+import os
 import re
 from pydantic import BaseModel, Field
-from app.memory.calendar import CalendarStore
+from app.memory.calendar import CalendarStore, sync_ics_feed
 
 class AddCalendarEventArgs(BaseModel):
     title: str = Field(description="Title of the meeting or event")
@@ -15,6 +16,9 @@ class GetCalendarArgs(BaseModel):
 
 class ClearCalendarArgs(BaseModel):
     scope: str = Field(default="today", description="Scope to clear: 'today' or 'all'")
+
+class SyncCalendarFeedArgs(BaseModel):
+    url: str = Field(default="", description="ICS or CalDAV feed URL (defaults to CALENDAR_ICS_URL env var)")
 
 # Global interactive calendar flow state tracker
 _calendar_flow = {
@@ -72,3 +76,19 @@ async def clear_calendar_events(args: ClearCalendarArgs):
     else:
         count = store.clear_all_events()
         return True, f"I've cleared all events from your calendar, TMB. Removed {count} events."
+
+async def sync_calendar_feed(args: SyncCalendarFeedArgs):
+    feed_url = (args.url or "").strip() or os.environ.get("CALENDAR_ICS_URL", "").strip()
+    if not feed_url:
+        return (
+            False,
+            "Calendar sync is not configured. Provide a feed url or set CALENDAR_ICS_URL.",
+        )
+    try:
+        inserted, updated, total = await sync_ics_feed(feed_url)
+        return (
+            True,
+            f"Synced {total} calendar event{'s' if total != 1 else ''} ({inserted} added, {updated} updated).",
+        )
+    except Exception as exc:
+        return False, f"Failed to sync calendar feed: {exc}"

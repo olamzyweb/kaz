@@ -39,6 +39,19 @@
     <input id="askbox" type="text" placeholder="Or ask something about this..." autocomplete="off" spellcheck="false" maxlength="500" />
   </div>
   <div id="card"></div>
+  <div id="copilot" data-compact="0" data-pinned="1">
+    <div id="copilot-head">
+      <span id="copilot-title">Copilot</span>
+      <div id="copilot-actions">
+        <button id="copilot-compact" type="button" title="Toggle compact mode" aria-label="Toggle compact mode" aria-pressed="false">Compact</button>
+        <button id="copilot-pin" type="button" title="Toggle always on top" aria-label="Toggle always on top" aria-pressed="true">Pinned</button>
+        <button id="copilot-copy" type="button" title="Copy latest answer" aria-label="Copy latest answer">Copy</button>
+        <button id="copilot-clear" type="button" title="Clear feed" aria-label="Clear feed">Clear</button>
+        <button id="copilot-close" type="button" title="Close copilot card" aria-label="Close copilot card">Close</button>
+      </div>
+    </div>
+    <div id="copilot-feed" role="log" aria-live="polite"></div>
+  </div>
   <script src="sounds.js"></script>
   <script src="app.js"></script>
 </body>
