@@ -146,6 +146,13 @@ musicBtn.addEventListener("click", () => {
 const typeBtn = document.getElementById("typebtn");
 const typeBox = document.getElementById("typebox");
 const card = document.getElementById("card");
+const copilotEl = document.getElementById("copilot");
+const copilotFeed = document.getElementById("copilot-feed");
+const copilotCompactBtn = document.getElementById("copilot-compact");
+const copilotPinBtn = document.getElementById("copilot-pin");
+const copilotCopyBtn = document.getElementById("copilot-copy");
+const copilotClearBtn = document.getElementById("copilot-clear");
+const copilotCloseBtn = document.getElementById("copilot-close");
 const askPanel = document.getElementById("ask");
 const askQuote = document.getElementById("askquote");
 const askBox = document.getElementById("askbox");
@@ -165,6 +172,7 @@ function rectOf(el, pad) {
 function reportShape() {
   const rects = [rectOf(pill, 6)];
   if (card.classList.contains("show")) rects.push(rectOf(card, 2));
+  if (copilotEl.classList.contains("show")) rects.push(rectOf(copilotEl, 2));
   if (askPanel.classList.contains("show")) rects.push(rectOf(askPanel, 2));
   const key = JSON.stringify(rects);
   if (key !== lastShape) { lastShape = key; window.kaz.setShape(rects); }
@@ -225,6 +233,7 @@ function openAsk(text) {
   askBox.value = "";
   askPanel.classList.add("show");
   hideCard();
+  hideCopilot();
   window.kaz.inputOpen();
   settleShape(1200);
   clearTimeout(askTimer);
@@ -257,6 +266,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeAsk
 // ---- reply card ----
 let cardTimer = null;
 function showCard(text) {
+  hideCopilot();
   card.textContent = text;
   card.classList.add("show");
   clearTimeout(cardTimer);
@@ -265,6 +275,65 @@ function showCard(text) {
 }
 function hideCard() { card.classList.remove("show"); settleShape(); }
 card.addEventListener("click", hideCard);
+
+// ---- Interview Copilot Q&A feed card ----
+const copilotEntries = [];
+let copilotCompact = false;
+let copilotPinned = true;
+let copilotCopyTimer = null;
+
+function renderCopilot() {
+  copilotFeed.replaceChildren();
+  copilotEntries.forEach((entry, idx) => {
+    const item = document.createElement("div");
+    item.className = idx === 0 ? "copilot-item latest" : "copilot-item";
+    item.textContent = entry.text;
+    copilotFeed.appendChild(item);
+  });
+  copilotFeed.scrollTop = 0;
+}
+function showCopilot() {
+  hideCard();
+  copilotEl.classList.add("show");
+  settleShape();
+}
+function hideCopilot() {
+  if (!copilotEl.classList.contains("show")) return;
+  copilotEl.classList.remove("show");
+  settleShape();
+}
+function clearCopilot() {
+  copilotEntries.length = 0;
+  renderCopilot();
+  hideCopilot();
+}
+function setCopilotCompact(on) {
+  copilotCompact = !!on;
+  copilotEl.dataset.compact = copilotCompact ? "1" : "0";
+  copilotCompactBtn.setAttribute("aria-pressed", copilotCompact ? "true" : "false");
+  settleShape();
+}
+function setCopilotPinned(on, notifyMain = true) {
+  copilotPinned = !!on;
+  copilotEl.dataset.pinned = copilotPinned ? "1" : "0";
+  copilotPinBtn.setAttribute("aria-pressed", copilotPinned ? "true" : "false");
+  copilotPinBtn.textContent = copilotPinned ? "Pinned" : "Unpinned";
+  if (notifyMain) window.kaz.setAlwaysOnTop(copilotPinned);
+}
+function copyLatestCopilot() {
+  const latest = copilotEntries[0] ? copilotEntries[0].text : "";
+  if (!latest) return;
+  window.kaz.copyText(latest);
+  copilotCopyBtn.textContent = "Copied";
+  clearTimeout(copilotCopyTimer);
+  copilotCopyTimer = setTimeout(() => { copilotCopyBtn.textContent = "Copy"; }, 1200);
+}
+
+copilotCompactBtn.addEventListener("click", () => setCopilotCompact(!copilotCompact));
+copilotPinBtn.addEventListener("click", () => setCopilotPinned(!copilotPinned, true));
+copilotCopyBtn.addEventListener("click", copyLatestCopilot);
+copilotClearBtn.addEventListener("click", clearCopilot);
+copilotCloseBtn.addEventListener("click", hideCopilot);
 
 window.kaz.onEvent((evt) => {
   if (!evt || typeof evt !== "object") return;
@@ -280,6 +349,23 @@ window.kaz.onEvent((evt) => {
     renderMusic();
   } else if (evt.type === "reply") {
     showCard(String(evt.text || ""));
+  } else if (evt.type === "copilot") {
+    const action = evt.action || "";
+    if (action === "answer" || (typeof evt.text === "string" && evt.text && action !== "hide")) {
+      const text = String(evt.text || "").trim();
+      if (text) {
+        copilotEntries.unshift({ text, ts: Date.now() });
+        if (copilotEntries.length > 25) copilotEntries.length = 25;
+        renderCopilot();
+        showCopilot();
+      }
+    } else if (action === "hide") {
+      hideCopilot();
+    } else if (action === "clear") {
+      clearCopilot();
+    }
+    if (typeof evt.compact === "boolean") setCopilotCompact(evt.compact);
+    if (typeof evt.always_on_top === "boolean") setCopilotPinned(evt.always_on_top, false);
   } else if (evt.type === "selection") {
     openAsk(String(evt.text || ""));
   } else if (evt.type === "input") {

@@ -5,7 +5,7 @@
 //   {"type":"state","state":"listening","text":"..."}   state: idle|listening|transcribing|thinking|executing|speaking|dictating|error
 //   {"type":"level","v":0.0-1.0}                         live mic/voice level for the waveform
 //   {"type":"sound","name":"listen"}                     startup|listen|transcribing|complete|alert
-const { app, BrowserWindow, Tray, Menu, screen, ipcMain, nativeImage } = require("electron");
+const { app, BrowserWindow, Tray, Menu, screen, ipcMain, nativeImage, clipboard } = require("electron");
 const net = require("net");
 const fs = require("fs");
 const path = require("path");
@@ -14,7 +14,7 @@ const DEMO = process.argv.includes("--demo");
 const SOCK = process.env.KAZ_UI_SOCK || path.join(process.env.XDG_RUNTIME_DIR || "/tmp", "kaz-ui.sock");
 const AI_SOCK_PATH = process.env.KAZ_AI_SOCK || path.join(process.env.XDG_RUNTIME_DIR || "/tmp", "kaz-ai.sock");
 const WIN_W = 560;
-const WIN_H = 300;
+const WIN_H = 420;
 const TOP_GAP = 6;
 
 const ICON_NAMES = {
@@ -111,6 +111,12 @@ function createWindow() {
   screen.on("display-metrics-changed", placeWindow);
 }
 
+function applyAlwaysOnTop(on) {
+  if (!win || win.isDestroyed()) return;
+  if (on) win.setAlwaysOnTop(true, "screen-saver");
+  else win.setAlwaysOnTop(false);
+}
+
 function emit(evt) {
   if (evt && evt.type === "visibility") {
     // Hotkey-triggered hide/show (e.g. before a screen share or recording): makes the window fully transparent
@@ -128,6 +134,9 @@ function emit(evt) {
       win.setOpacity(0);
     }
     return;
+  }
+  if (evt && evt.type === "copilot" && typeof evt.always_on_top === "boolean") {
+    applyAlwaysOnTop(evt.always_on_top);
   }
   if (win && !win.isDestroyed()) win.webContents.send("event", evt);
 }
@@ -239,6 +248,8 @@ ipcMain.on("ui:text", (_e, text) => {
   const c = net.createConnection(AI_SOCK, () => c.end("text " + msg + "\n"));
   c.on("error", () => emit({ type: "reply", text: "KAZ isn't running. Press Super+Space to start it." }));
 });
+ipcMain.on("ui:always-on-top", (_e, on) => applyAlwaysOnTop(!!on));
+ipcMain.on("ui:copy", (_e, text) => clipboard.writeText(String(text || "")));
 // Hover button -> ask the daemon to go into standby (it also stops this HUD).
 ipcMain.on("ui:shutdown", () => {
   const AI_SOCK = AI_SOCK_PATH;

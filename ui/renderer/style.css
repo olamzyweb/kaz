@@ -314,3 +314,81 @@ body { display: flex; flex-direction: column; justify-content: flex-start; align
 #pill[data-state="idle"][data-music="1"]:hover #hint,
 #pill[data-state="idle"][data-musicpaused="1"]:hover #hint { max-width: 150px; }
 #pill[data-typing="1"] #mgroup { display: none !important; }
+
+/* ---- Interview Copilot Q&A feed card ---- */
+#copilot {
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+  width: 500px;
+  max-width: 540px;
+  max-height: 310px;
+  padding: 12px 14px;
+  background: var(--bg);
+  border: 1px solid color-mix(in srgb, #38bdf8 40%, var(--edge));
+  border-radius: 20px;
+  color: var(--fg);
+  transition: width 240ms var(--ease), max-height 240ms var(--ease), padding 240ms var(--ease);
+}
+#copilot.show { display: flex; animation: pop 320ms var(--ease); }
+#copilot[data-compact="1"] { width: 340px; max-height: 170px; padding: 10px 12px; gap: 8px; }
+#copilot-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; }
+#copilot-title {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #38bdf8;
+}
+#copilot-actions { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+#copilot-actions button {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 9999px;
+  border: 1px solid var(--edge);
+  background: color-mix(in srgb, var(--fg) 7%, var(--bg));
+  color: var(--muted);
+  font: 600 11px/1 "Inter", "Cantarell", system-ui, sans-serif;
+  cursor: pointer;
+  transition: background 180ms var(--ease), color 180ms var(--ease), border-color 180ms var(--ease);
+}
+#copilot-actions button:hover {
+  background: color-mix(in srgb, var(--fg) 16%, var(--bg));
+  color: var(--fg);
+}
+#copilot-actions button[aria-pressed="true"] {
+  border-color: color-mix(in srgb, #38bdf8 55%, transparent);
+  background: color-mix(in srgb, #38bdf8 18%, var(--bg));
+  color: #38bdf8;
+}
+#copilot[data-compact="1"] #copilot-pin { display: none; }
+#copilot-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  padding-right: 2px;
+  user-select: text;
+  cursor: default;
+}
+#copilot-feed::-webkit-scrollbar { width: 4px; }
+#copilot-feed::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.16); border-radius: 9999px; }
+.copilot-item {
+  padding: 9px 11px;
+  border-radius: 12px;
+  border: 1px solid var(--edge);
+  background: color-mix(in srgb, var(--fg) 4%, var(--bg));
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.copilot-item.latest {
+  border-color: color-mix(in srgb, #38bdf8 35%, var(--edge));
+  background: color-mix(in srgb, #38bdf8 9%, var(--bg));
+  color: var(--fg);
+  font-size: 14px;
+}
+#copilot[data-compact="1"] .copilot-item:not(.latest) { display: none; }
+

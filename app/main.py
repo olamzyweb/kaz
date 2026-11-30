@@ -305,6 +305,13 @@ def _ensure_tools_registered(reg):
     from app.tools.daily import (SystemStatusArgs, system_status, ConvertCurrencyArgs, convert_currency, DraftEmailArgs, draft_email,
                                  BriefingArgs, daily_briefing, EmptyArgs as LockArgs, lock_screen, DarkModeArgs, set_dark_mode)
     from app.tools.copilot import InterviewCopilotArgs, interview_copilot_tool
+    from app.tools.email import SearchEmailArgs, ReadUnreadEmailsArgs, search_email, read_unread_emails
+    from app.tools.calendar import SyncCalendarFeedArgs, sync_calendar_feed
+    from app.tools.proactive import ProactiveBriefArgs, eod_wrapup_tool
+    from app.tools.contacts import (
+        SaveContactArgs, FindContactArgs, ScheduleFollowupArgs, ListFollowupsArgs, CompleteFollowupArgs,
+        save_contact, find_contact_tool, schedule_followup, list_followups_tool, complete_followup_tool,
+    )
 
     tools_to_reg = [
         ("system_status", "Report battery level, memory, storage space, Wi-Fi, uptime (what: battery, memory, disk, wifi, all)", SystemStatusArgs, system_status, PermissionLevel.SAFE),
@@ -352,6 +359,15 @@ def _ensure_tools_registered(reg):
         ("add_journal_entry", "Record note/journal entry of plans or thoughts discussed", AddJournalEntryArgs, add_journal_entry, PermissionLevel.SAFE),
         ("search_journal", "Search notes and journal entries by keyword or date", SearchJournalArgs, search_journal_entries, PermissionLevel.SAFE),
         ("interview_copilot", "Start, stop, pause, resume, toggle, or check status of Interview Copilot (live answers from computer audio)", InterviewCopilotArgs, interview_copilot_tool, PermissionLevel.SAFE),
+        ("search_email", "Search emails by subject, sender, or body", SearchEmailArgs, search_email, PermissionLevel.SAFE),
+        ("read_unread_emails", "Read recent unread emails from inbox", ReadUnreadEmailsArgs, read_unread_emails, PermissionLevel.SAFE),
+        ("sync_calendar_feed", "Sync events from an ICS or CalDAV calendar feed URL", SyncCalendarFeedArgs, sync_calendar_feed, PermissionLevel.SAFE),
+        ("eod_wrapup", "End-of-day wrap-up: completed tasks, open tasks, and tomorrow's first calendar event", ProactiveBriefArgs, eod_wrapup_tool, PermissionLevel.SAFE),
+        ("save_contact", "Save or update a contact (name, email, phone, notes)", SaveContactArgs, save_contact, PermissionLevel.SAFE),
+        ("find_contact", "Search contacts by name, email, phone, or notes", FindContactArgs, find_contact_tool, PermissionLevel.SAFE),
+        ("schedule_followup", "Schedule a follow-up reminder for a contact", ScheduleFollowupArgs, schedule_followup, PermissionLevel.SAFE),
+        ("list_followups", "List pending or completed contact follow-ups", ListFollowupsArgs, list_followups_tool, PermissionLevel.SAFE),
+        ("complete_followup", "Mark a contact follow-up as completed", CompleteFollowupArgs, complete_followup_tool, PermissionLevel.SAFE),
     ]
 
     for name, desc, args_cls, fn, perm in tools_to_reg:
@@ -878,6 +894,21 @@ async def process_user_command(cmd: str, overlay, tts, reg, router) -> str:
         import datetime
         now_ctx = datetime.datetime.now().strftime("%A, %B %d, %Y at %I:%M %p")
 
+        if re.search(r"\b(?:and then|after that)\b", low) or low.startswith("workflow "):
+            from app.agents.workflow import MultiStepRunner
+            runner = MultiStepRunner(registry=reg, router=router)
+            workflow_res = await runner.run(cmd_clean)
+            if workflow_res.get("needs_confirmation"):
+                return await _ask_confirmation(workflow_res["pending_confirmation"], overlay, tts)
+            if workflow_res.get("steps"):
+                final_msg = workflow_res["summary"]
+                print(f"KAZ: {final_msg}")
+                _conversation_history.append({"role": "assistant", "content": final_msg})
+                conv_mgr.add_message("assistant", final_msg)
+                overlay.update("Speaking", final_msg[:120])
+                await tts.speak_sentences(final_msg)
+                return final_msg
+
         prompt = conv_mgr.build_prompt_context(
             user_input=cmd_clean,
             active_app=active or "Desktop",
@@ -1094,6 +1125,20 @@ async def handle_start(args):
         asyncio.create_task(watch_calendar_reminders())
         from app.tools.daily import schedule_daily_briefing_push
         asyncio.create_task(schedule_daily_briefing_push())
+        from app.tools.proactive import watch_proactive_pa
+        asyncio.create_task(watch_proactive_pa(tts=ctx.tts, overlay=ctx.overlay, is_quiet=is_quiet))
+
+        wake_listener = None
+        if cfg.get("wake_word.enabled", False):
+            from app.audio.wake_word import WakeWordListener
+            loop = asyncio.get_running_loop()
+            wake_listener = WakeWordListener(
+                on_wake=lambda: asyncio.run_coroutine_threadsafe(_toggle_session(ctx), loop),
+                model_name=cfg.get("wake_word.model_name", "hey_jarvis"),
+                threshold=float(cfg.get("wake_word.threshold", 0.5)),
+                cooldown_seconds=float(cfg.get("wake_word.cooldown_seconds", 2.5)),
+            )
+            wake_listener.start()
 
         async def _on_suspend():
             # A real suspend freezes the whole process; whatever was mid-flight would otherwise just resume
@@ -1172,6 +1217,8 @@ async def handle_start(args):
         try:
             await stop.wait()
         finally:
+            if wake_listener is not None:
+                wake_listener.stop()
             server.close()
     else:
         print("\nKAZ - Open-Source Desktop AI Assistant (built by TMB) Ready.")

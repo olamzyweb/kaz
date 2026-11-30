@@ -153,3 +153,12 @@ remote:
 briefing:
   push: true       # also push the morning briefing to your phone, not just on request
   time: "07:30"     # local 24h time to push it
+
+proactive:
+  eod_time: "18:00" # local 24h time for end-of-day wrap-up
+
+wake_word:
+  enabled: false    # set true to enable optional local wake word listener (requires openwakeword + sounddevice)
+  model_name: "hey_jarvis"
+  threshold: 0.5
+  cooldown_seconds: 2.5

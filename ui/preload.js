@@ -11,4 +11,6 @@ contextBridge.exposeInMainWorld("kaz", {
   sendText: (t) => ipcRenderer.send("ui:text", t),
   media: (a) => ipcRenderer.send("ui:media", a),
   askSelection: (payload) => ipcRenderer.send("ui:ask", payload),
+  setAlwaysOnTop: (on) => ipcRenderer.send("ui:always-on-top", !!on),
+  copyText: (t) => ipcRenderer.send("ui:copy", t),
 });

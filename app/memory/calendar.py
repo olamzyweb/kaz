@@ -1,6 +1,8 @@
 """Calendar and Schedule Store — SQLite backend for events and meetings."""
 from __future__ import annotations
 import datetime
+import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -33,6 +35,16 @@ def _ensure_reminded_column():
         conn.commit()
 
 _ensure_reminded_column()
+
+def _ensure_external_uid_column():
+    """Add external_uid for idempotent ICS/CalDAV feed upserts."""
+    conn = get_db()
+    cols = [r[1] for r in conn.execute("PRAGMA table_info(calendar_events)").fetchall()]
+    if "external_uid" not in cols:
+        conn.execute("ALTER TABLE calendar_events ADD COLUMN external_uid TEXT DEFAULT ''")
+        conn.commit()
+
+_ensure_external_uid_column()
 
 def parse_event_datetime(text: str) -> datetime.datetime | None:
     """Best-effort parse of the free-text `start_time` TMB or the LLM wrote ("Today at 3 PM", "tomorrow 9am",
@@ -141,6 +153,146 @@ class CalendarStore:
         cur = conn.execute("DELETE FROM calendar_events")
         conn.commit()
         return cur.rowcount
+
+    def upsert_synced_event(
+        self,
+        external_uid: str,
+        title: str,
+        start_time: str,
+        end_time: str = "",
+        description: str = "",
+        location: str = "",
+    ) -> tuple[int, bool]:
+        conn = get_db()
+        row = conn.execute(
+            "SELECT id, start_time FROM calendar_events WHERE external_uid = ? LIMIT 1",
+            (external_uid,),
+        ).fetchone()
+        if row:
+            event_id, prev_start = row[0], row[1]
+            reminded_sql = ", reminded = 0" if prev_start != start_time else ""
+            conn.execute(
+                f"UPDATE calendar_events SET title=?, description=?, start_time=?, end_time=?, location=?{reminded_sql} WHERE id=?",
+                (title, description, start_time, end_time, location, event_id),
+            )
+            conn.commit()
+            return event_id, False
+
+        cur = conn.execute(
+            "INSERT INTO calendar_events(title, description, start_time, end_time, location, external_uid) VALUES (?,?,?,?,?,?)",
+            (title, description, start_time, end_time, location, external_uid),
+        )
+        conn.commit()
+        return cur.lastrowid, True
+
+
+def _unescape_ics_text(value: str) -> str:
+    return (
+        value.replace("\\\\", "\\")
+        .replace("\\n", "\n")
+        .replace("\\N", "\n")
+        .replace("\\,", ",")
+        .replace("\\;", ";")
+        .strip()
+    )
+
+
+def _parse_ics_dt(raw_key: str, raw_val: str) -> str | None:
+    from dateutil import parser as dateutil_parser
+
+    val = raw_val.strip()
+    if not val:
+        return None
+    is_date_only = "VALUE=DATE" in raw_key.upper() or (len(val) == 8 and val.isdigit())
+    try:
+        dt = dateutil_parser.parse(val)
+    except Exception:
+        return None
+    if is_date_only:
+        return dt.strftime("%Y-%m-%d")
+    if dt.tzinfo is not None:
+        dt = dt.astimezone().replace(tzinfo=None)
+    return dt.strftime("%Y-%m-%d %H:%M")
+
+
+def parse_ics_events(ics_text: str) -> list[dict]:
+    """Parse VEVENT blocks from an ICS/CalDAV payload into normalized event dicts."""
+    unfolded = re.sub(r"\r?\n[ \t]", "", ics_text)
+    events: list[dict] = []
+    current: dict | None = None
+
+    for raw_line in unfolded.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        upper = line.upper()
+        if upper == "BEGIN:VEVENT":
+            current = {}
+            continue
+        if upper == "END:VEVENT":
+            if current and current.get("title") and current.get("start_time"):
+                if not current.get("uid"):
+                    current["uid"] = f"ics:{current['title']}:{current['start_time']}"
+                events.append(current)
+            current = None
+            continue
+        if current is None or ":" not in line:
+            continue
+
+        key_part, _, value = line.partition(":")
+        prop = key_part.split(";", 1)[0].upper()
+        if prop == "UID":
+            current["uid"] = value.strip()
+        elif prop == "SUMMARY":
+            current["title"] = _unescape_ics_text(value)
+        elif prop == "DESCRIPTION":
+            current["description"] = _unescape_ics_text(value)
+        elif prop == "LOCATION":
+            current["location"] = _unescape_ics_text(value)
+        elif prop == "DTSTART":
+            parsed = _parse_ics_dt(key_part, value)
+            if parsed:
+                current["start_time"] = parsed
+        elif prop == "DTEND":
+            parsed = _parse_ics_dt(key_part, value)
+            if parsed:
+                current["end_time"] = parsed
+
+    return events
+
+
+async def sync_ics_feed(url: str, store: CalendarStore | None = None) -> tuple[int, int, int]:
+    """Fetch an ICS/CalDAV feed and upsert VEVENTs into CalendarStore."""
+    import httpx
+
+    user = os.environ.get("CALENDAR_ICS_USER", "").strip()
+    password = os.environ.get("CALENDAR_ICS_PASSWORD", "").strip()
+    auth = (user, password) if (user and password) else None
+    headers = {"Accept": "text/calendar, application/xml, text/xml;q=0.9, */*;q=0.8"}
+
+    async with httpx.AsyncClient(timeout=15.0, follow_redirects=True) as client:
+        resp = await client.get(url, auth=auth, headers=headers)
+        resp.raise_for_status()
+        payload = resp.text
+
+    events = parse_ics_events(payload)
+    target_store = store or CalendarStore()
+    inserted = 0
+    updated = 0
+    for ev in events:
+        _, created = target_store.upsert_synced_event(
+            external_uid=ev["uid"],
+            title=ev["title"],
+            start_time=ev["start_time"],
+            end_time=ev.get("end_time", ""),
+            description=ev.get("description", ""),
+            location=ev.get("location", ""),
+        )
+        if created:
+            inserted += 1
+        else:
+            updated += 1
+    return inserted, updated, len(events)
 
 async def _fire_reminder(event: dict):
     from app.remote.push import notify
