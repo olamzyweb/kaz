@@ -1,0 +1,265 @@
+# KAZ AI — Windows Port Guide
+
+This document describes how to run and develop KAZ AI on Windows. It is a
+companion to `README.md` (which targets Fedora Linux / GNOME / Wayland).
+
+## Status
+
+The platform abstraction layer (`app/platform/`) now includes a `WindowsAdapter`
+that implements the `PlatformAdapter` interface using Win32 APIs. The Linux /
+Fedora / GNOME / Wayland adapter is unchanged.
+
+## Prerequisites on Windows
+
+Install these before running KAZ AI:
+
+| Tool | Purpose | How to install |
+|------|---------|----------------|
+| Python 3.12+ | Runtime | https://python.org or winget/chocolatey |
+| Ollama | Local LLM backend | https://ollama.com (Windows installer) |
+| ffmpeg | Audio/video processing | `winget install ffmpeg` or https://ffmpeg.org |
+| Node.js + pnpm | Electron HUD (`ui/`) | https://nodejs.org, then `npm install -g pnpm` |
+| Git | Version control | https://git-scm.com or winget |
+
+## Python Dependencies
+
+Core (always installed):
+
+```bash
+pip install -r requirements.txt
+pip install -e .
+```
+
+Optional feature extras (install as needed):
+
+```bash
+pip install -e ".[stt,tts,vision,remote,ui,dev]"
+```
+
+Windows-specific platform dependencies:
+
+```bash
+pip install pywin32 pycaw mss win10toast
+```
+
+| Package | Used by |
+|---------|---------|
+| `pywin32` | Clipboard, active window, media keys, notifications fallback |
+| `pycaw` | System volume control via Windows Core Audio |
+| `mss` | Cross-platform screenshot capture |
+| `win10toast` | Windows Toast notifications |
+
+## Configuration Paths
+
+On Windows, KAZ uses Windows-standard user directories instead of Linux
+`~/.config/` and `~/.local/share/`:
+
+| Item | Linux path | Windows path |
+|------|-----------|--------------|
+| Config file | `~/.config/kaz-ai/config.yaml` | `%APPDATA%\KAZ AI\config.yaml` |
+| Database / data | `~/.local/share/kaz-ai/kaz-ai.db` | `%LOCALAPPDATA%\KAZ AI\kaz-ai.db` |
+| Logs | `~/.local/share/kaz-ai/logs/` | `%LOCALAPPDATA%\KAZ AI\logs\` |
+| Voices / models | `~/.local/share/kaz-ai/voices/` | `%LOCALAPPDATA%\KAZ AI\voices\` |
+
+Create `config.yaml` at `%APPDATA%\KAZ AI\config.yaml` to override defaults
+from `config/config.yaml` without modifying tracked files.
+
+Example minimal `config.yaml`:
+
+```yaml
+assistant:
+  user_name: "YourName"
+location:
+  city: "YourCity"
+  country: "YourCountry"
+privacy:
+  cloud_ai: false
+speech:
+  stt_provider: "local"
+  tts_provider: "local"
+```
+
+Set `privacy.cloud_ai: false` and leave API keys blank in `.env` for 100%
+local mode (Ollama + faster-whisper + Piper).
+
+## Environment Variables (`.env`)
+
+Copy `.env.example` to `.env` in the project root and fill in the keys you
+want to use. Never commit `.env`.
+
+| Variable | Purpose |
+|----------|---------|
+| `GROQ_API_KEY` | Fast routing + Whisper STT (cloud) |
+| `GEMINI_API_KEY` | Vision, screen reading, search grounding (cloud) |
+| `OPENROUTER_API_KEY` | General reasoning models (cloud) |
+| `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET` | Spotify integration |
+| `OLLAMA_HOST` | Ollama endpoint (default `http://localhost:11434`) |
+
+## Running KAZ AI
+
+```bash
+# Create and activate a virtual environment
+python -m venv .venv
+.venv\Scripts\activate
+
+# Install dependencies
+pip install --upgrade pip setuptools wheel
+pip install -r requirements.txt
+pip install -e .
+pip install -e ".[stt,tts,vision,remote]"
+
+# Install Ollama models (run separately after installing Ollama)
+ollama pull qwen2.5:1.5b
+ollama pull gemma3:4b
+
+# Run diagnostics
+kaz-ai doctor
+
+# Start KAZ AI
+kaz-ai start
+
+CLI commands available:
+
+| Command | Description |
+|---------|-------------|
+| `kaz-ai doctor` | Check Python, Ollama, mic, speakers, hotkey, DB, config |
+| `kaz-ai start` | Start interactive REPL + voice mode (`--daemon` for background) |
+| `kaz-ai stop` / `status` | Stop or inspect a running daemon |
+| `kaz-ai toggle` | Trigger voice listen/respond cycle (bind to a hotkey) |
+| `kaz-ai voice-note` | Record a voice note and create a task |
+| `kaz-ai ask` | Grab highlighted text and ask KAZ about it |
+| `kaz-ai type` | Open typed input prompt |
+| `kaz-ai hide` | Toggle HUD privacy visibility |
+| `kaz-ai remote [--code]` | Manage phone remote pairing |
+| `kaz-ai test-microphone` | Record a short microphone test |
+| `kaz-ai test-model` | Test AI model connectivity |
+| `kaz-ai test-hotkey` | Test global shortcut registration |
+| `kaz-ai config --show` | Print merged effective configuration |
+
+## Global Hotkeys on Windows
+
+Linux uses GNOME GlobalShortcuts / XDG Portal for `Super + Space`. On Windows
+there is no direct equivalent managed by KAZ yet. Options:
+
+1. **Register a Windows global hotkey manually** using a tool like
+   AutoHotkey, PowerToys, or a small Win32 helper that calls
+   `kaz-ai toggle` when a key combination is pressed.
+2. **Use the CLI directly** — run `kaz-ai toggle` from a terminal or
+   script bound to a shortcut.
+
+The `WindowsAdapter` reports `hotkey_portal` capability based on whether
+`pywin32` is installed, but a full global hotkey listener with a message
+loop still needs to be wired into `app/main.py` or `app/desktop/hotkey.py`
+for Windows.
+```
+
+## System Tray / Background Service
+
+Linux uses `systemd --user` units (`kaz-ai.service`, `kaz-ui.service`).
+Windows does not have systemd. Options for running KAZ in the background:
+
+### Option A: Windows Task Scheduler (simplest)
+
+1. Open Task Scheduler → Create Task.
+2. Trigger: At log on, for your user.
+3. Action: Start a program → `python.exe` (or `.venv\python.exe`)
+   with arguments `-m app.main start --daemon`
+4. Set "Start in" to your KAZ project directory.
+5. Check "Run whether user is logged on or not" if you want it headless.
+
+### Option B: NSSM (Non-Sucking Service Manager)
+
+1. Download NSSM from https://nssm.cc.
+2. `nssm install KAZAI "C:\path\to\.venv\python.exe" "-m app.main start --daemon"`
+3. `nssm set KAZAI AppDirectory "C:\path\to\kaz"`
+4. `nssm start KAZAI`
+
+### Option C: Startup shortcut
+
+Place a `.bat` or `.vbs` shortcut in `shell:startup` that launches
+
+## Electron HUD (`ui/`)
+
+The Electron HUD pill is cross-platform. On Windows:
+
+```bash
+cd ui
+pnpm install
+pnpm start
+```
+
+You need Node.js and pnpm installed. The HUD communicates with the Python
+backend over localhost.
+
+## Known Limitations on Windows
+
+| Area | Limitation |
+|------|------------|
+| **Global hotkey** | No built-in `Super + Space` listener yet. Use an external hotkey tool or run CLI commands manually. |
+| **Screen capture** | Uses `mss` (full-screen capture). No per-app window capture or Wayland-safe portal equivalent. |
+| **Audio** | Uses `pycaw` / Windows Core Audio. PulseAudio/PipeWire-specific features (e.g. monitor source capture for Interview Copilot) may not work without additional Windows audio loopback setup. |
+| **GTK UI** | The GTK4/libadwaita overlay is not used on Windows. Electron HUD is the recommended UI. |
+| **systemd** | Not available. Use Task Scheduler, NSSM, or a startup shortcut instead. |
+| **Tailscale phone remote** | Works on Windows, but you must install Tailscale for Windows separately. |
+
+## Testing
+
+Run the test suite:
+
+```bash
+pytest tests/ -v
+```
+
+Note: Some tests may fail on Windows if they assume Linux-specific system
+tools (e.g. `pactl`, `gdbus`, `notify-send`). These are pre-existing and
+not caused by the Windows port.
+
+## Directory Structure (Windows-relevant)
+
+```
+kaz/
+├── app/
+│   ├── platform/
+│   │   ├── base.py          # Abstract PlatformAdapter + detect_platform()
+│   │   ├── __init__.py      # Adapter registry (includes WindowsAdapter)
+│   │   ├── fedora_gnome.py  # Linux/Fedora/GNOME/Wayland adapter
+│   │   └── windows.py       # NEW: Windows adapter
+│   ├── desktop/             # Linux desktop integrations (not used on Windows)
+│   ├── tools/               # Tool registry and implementations (cross-platform)
+│   ├── ai/                  # AI providers (cross-platform)
+│   ├── audio/               # Audio pipeline (cross-platform Python)
+│   ├── memory/              # SQLite memory (cross-platform)
+│   └── main.py              # CLI entry point (cross-platform)
+├── config/
+│   └── config.yaml          # Default config (overridden by %APPDATA% config)
+├── ui/                      # Electron HUD (cross-platform)
+├── systemd/                 # Linux systemd units (not used on Windows)
+├── tests/
+├── pyproject.toml
+├── requirements.txt
+└── README.md
+```
+
+## Contributing to the Windows Port
+
+Follow the standing rules in `AGENTS.md`:
+- One small verifiable slice at a time
+- Keep `HANDOVER.md` current when project state changes
+- No em dashes in code, comments, copy, or commits
+- Push to `staging`, open PR to `main`, never push `main` directly
+
+If you fix a Windows-specific issue or add a Windows capability, update this
+document and `HANDOVER.md` accordingly.
+
+## Troubleshooting
+
+| Problem | Likely cause | Fix |
+|---------|-------------|-----|
+| `kaz-ai doctor` fails on Ollama | Ollama not running or not installed | Start Ollama, run `ollama serve` or check the Ollama app |
+| `ImportError: pywin32` | Missing dependency | `pip install pywin32` |
+| `ImportError: pycaw` | Missing dependency | `pip install pycaw` |
+| Screenshot returns blank/black | `mss` permissions or monitor index | Try running as a normal user; check display scaling |
+| Notifications don't appear | `win10toast` or `pywin32` missing | Install one of them |
+| Volume control fails | `pycaw` missing or audio endpoint unavailable | `pip install pycaw`; check speakers are enabled |
+| Config not found | Wrong path | Create `%APPDATA%\KAZ AI\config.yaml` |
+`kaz-ai start` minimized.
