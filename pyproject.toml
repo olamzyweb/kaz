@@ -29,7 +29,7 @@ tts = ["piper-tts"]
 vision = ["pillow", "rapidocr-onnxruntime", "beautifulsoup4"]
 remote = ["pywebpush", "cryptography"]
 ui = ["PyGObject; sys_platform == 'linux'"]
-windows = ["pywin32", "pycaw", "mss", "win10toast"]
+windows = ["pywin32", "pycaw", "mss", "win10toast", "PyAudioWPatch"]
 dev = ["pytest", "pytest-asyncio", "ruff", "mypy"]
 
 [project.scripts]

@@ -39,7 +39,7 @@ pip install -e ".[stt,tts,vision,remote,ui,dev]"
 Windows-specific platform dependencies:
 
 ```bash
-pip install pywin32 pycaw mss win10toast
+pip install pywin32 pycaw mss win10toast PyAudioWPatch
 ```
 
 | Package | Used by |
@@ -48,6 +48,7 @@ pip install pywin32 pycaw mss win10toast
 | `pycaw` | System volume control via Windows Core Audio |
 | `mss` | Cross-platform screenshot capture |
 | `win10toast` | Windows Toast notifications |
+| `PyAudioWPatch` | Computer-audio capture (WASAPI loopback) for meeting recording and the Interview Copilot |
 
 ## Configuration Paths
 
@@ -292,8 +293,8 @@ backend over localhost.
 |------|------------|
 | **Media control** | Sends the Windows media keys. There is one play/pause key, so "play" and "pause" both toggle, and the result is not verified (Linux checks MPRIS state). |
 | **Spotify** | Opens the track (or search) URI in the Spotify app. Playback is not confirmed, and the reply says so. |
-| **Meeting recording** | Not ported: uses PulseAudio sources and a systemd transient unit. |
-| **Interview Copilot capture** | Not ported: needs system-audio loopback (WASAPI), which ffmpeg cannot open directly. |
+| **Meeting recording** | Saved as 16 kHz mono WAV parts (`meeting-000.wav`, 10 minutes each, about 115 MB per hour) instead of Opus, because ffmpeg is not assumed on Windows. |
+| **Interview Copilot screen crops** | `app/copilot/screen.py` crops with ffmpeg, so area crops need ffmpeg on PATH (its test fails without it). |
 | **USB device alerts** | Linux only (`lsusb`). |
 | **Screen capture** | Uses `mss` (full-screen capture). No per-app window capture or Wayland-safe portal equivalent. |
 | **GTK UI** | The GTK4/libadwaita overlay is not used on Windows. Electron HUD is the recommended UI. |
@@ -317,6 +318,26 @@ These tools have Windows branches, with no new dependencies:
 | `dictate_and_type` | pastes with Ctrl+V |
 | `open_application` / `close_application` | `app/desktop/windows_apps.py`: Start Menu shortcuts (exact, prefix, then whole-word match; maintenance shortcuts such as "reset" or "uninstall" never match), PATH, then App Paths. "files" opens Explorer and "terminal" opens Windows Terminal or PowerShell. Closing asks the app to close (`taskkill` without `/F`) and never targets Explorer. |
 | `play_spotify` | `spotify:` URI via `os.startfile` |
+
+### Computer audio (meeting recording and Interview Copilot)
+
+Both need what the computer plays (the other people on a call), which Windows
+exposes as the WASAPI loopback of the default output device. PyAudioWPatch
+opens it; `app/audio/loopback_windows.py` downmixes to 16 kHz mono with numpy
+and writes plain WAV, so ffmpeg is not needed. Loopback sends no frames while
+nothing plays, so silence is filled with zeros.
+
+- **Interview Copilot**: `MonitorCapture` records 4-second loopback chunks into
+  `%TEMP%\kaz-ai-copilot`.
+- **Meeting recording** (`record_meeting`): starts a detached
+  `python -m app.audio.loopback_windows record <folder>` process, so a daemon
+  restart does not cut the recording (the Linux version uses a systemd unit for
+  the same reason). It mixes the microphone (boosted 2.5x, as on Linux) with the
+  loopback, using the microphone as the clock, into 10-minute WAV parts that
+  stay under Groq's upload limit. "Stop recording" creates a `stop` file in the
+  meeting folder; the recorder closes its file and exits (forced after 10 s;
+  the WAV headers are rewritten on every write, so the file stays valid).
+  Without a microphone it records only the computer audio, and the reply says so.
 
 ## Testing
 
