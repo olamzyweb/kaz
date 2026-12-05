@@ -14,6 +14,7 @@ const DEMO = process.argv.includes("--demo");
 const IS_WIN = process.platform === "win32";
 // Unix sockets on Linux, named pipes on Windows. Names must match app/core/ipc.py.
 const ipcPath = (name) => IS_WIN ? "\\\\.\\pipe\\" + name : path.join(process.env.XDG_RUNTIME_DIR || "/tmp", name + ".sock");
+const NOT_RUNNING = "KAZ isn't running. " + (IS_WIN ? "Run kaz-ai start to start it." : "Press Super+Space to start it.");
 const SOCK = process.env.KAZ_UI_SOCK || ipcPath("kaz-ui");
 const AI_SOCK_PATH = process.env.KAZ_AI_SOCK || ipcPath("kaz-ai");
 const WIN_W = 560;
@@ -269,7 +270,7 @@ ipcMain.on("ui:ask", (_e, payload) => {
   const p = payload || {};
   const line = JSON.stringify({ mode: String(p.mode || "explain"), text: String(p.text || "").slice(0, 6000), question: String(p.question || "").slice(0, 500) });
   const c = net.createConnection(AI_SOCK, () => c.end("ask " + line + "\n"));
-  c.on("error", () => emit({ type: "reply", text: "KAZ isn't running. Press Super+Space to start it." }));
+  c.on("error", () => emit({ type: "reply", text: NOT_RUNNING }));
 });
 // Typed message -> daemon (same brain and tools as voice).
 ipcMain.on("ui:text", (_e, text) => {
@@ -277,7 +278,7 @@ ipcMain.on("ui:text", (_e, text) => {
   const msg = String(text || "").replace(/\s+/g, " ").trim().slice(0, 2000);
   if (!msg) return;
   const c = net.createConnection(AI_SOCK, () => c.end("text " + msg + "\n"));
-  c.on("error", () => emit({ type: "reply", text: "KAZ isn't running. Press Super+Space to start it." }));
+  c.on("error", () => emit({ type: "reply", text: NOT_RUNNING }));
 });
 ipcMain.on("ui:always-on-top", (_e, on) => applyAlwaysOnTop(!!on));
 ipcMain.on("ui:copy", (_e, text) => clipboard.writeText(String(text || "")));

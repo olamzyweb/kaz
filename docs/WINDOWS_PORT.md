@@ -51,15 +51,18 @@ pip install pywin32 pycaw mss win10toast
 
 ## Configuration Paths
 
-On Windows, KAZ uses Windows-standard user directories instead of Linux
-`~/.config/` and `~/.local/share/`:
+The user config file uses the Windows-standard folder. Runtime data does not
+yet: about 14 modules and `config/config.yaml` hard-code
+`~/.local/share/kaz-ai`, which on Windows is
+`C:\Users\<you>\.local\share\kaz-ai`. It works there; moving it to
+`%LOCALAPPDATA%\KAZ AI` would need a one-time data migration.
 
-| Item | Linux path | Windows path |
+| Item | Linux path | Windows path (actual) |
 |------|-----------|--------------|
 | Config file | `~/.config/kaz-ai/config.yaml` | `%APPDATA%\KAZ AI\config.yaml` |
-| Database / data | `~/.local/share/kaz-ai/kaz-ai.db` | `%LOCALAPPDATA%\KAZ AI\kaz-ai.db` |
-| Logs | `~/.local/share/kaz-ai/logs/` | `%LOCALAPPDATA%\KAZ AI\logs\` |
-| Voices / models | `~/.local/share/kaz-ai/voices/` | `%LOCALAPPDATA%\KAZ AI\voices\` |
+| Database / data | `~/.local/share/kaz-ai/kaz-ai.db` | `%USERPROFILE%\.local\share\kaz-ai\kaz-ai.db` |
+| Logs (incl. `hud.log`) | `~/.local/share/kaz-ai/logs/` | `%USERPROFILE%\.local\share\kaz-ai\logs\` |
+| Voices / models | `~/.local/share/kaz-ai/voices/` | `%USERPROFILE%\.local\share\kaz-ai\voices\` |
 
 Create `config.yaml` at `%APPDATA%\KAZ AI\config.yaml` to override defaults
 from `config/config.yaml` without modifying tracked files.
@@ -207,8 +210,18 @@ hotkey:
 - Only one global hotkey is registered at a time.
 - If the hotkey fails with err=1409, another app or Windows owns it: pick a
   different combination.
-- `kaz-ai stop` uses `pkill` and does nothing on Windows. Stop a daemon with
-  the HUD's shutdown button or by ending the process.
+- `kaz-ai stop` sends `quit` to the daemon over its control pipe (the HUD
+  closes with it). A terminal-mode session stops with `exit` or Ctrl+C.
+
+### Hold-to-ask and selected text
+
+Linux reads Right Ctrl through `evdev`. Windows polls `GetAsyncKeyState` for
+Right Ctrl and the left mouse button only (no other key is read). Hold Right
+Ctrl, drag-select text, release: KAZ presses Ctrl+C in that app, reads the
+copy, puts your previous clipboard text back, and opens the Ask panel. It only
+fires when the mouse button went down during the hold, so ordinary Right Ctrl
+shortcuts never trigger it. Daemon mode only, same as Linux. Non-text
+clipboard content (for example an image) is not restored, also same as Linux.
 
 ## Local IPC (daemon control and HUD)
 
