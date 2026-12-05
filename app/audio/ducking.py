@@ -86,10 +86,6 @@ def get_spotify_volume() -> float:
 
 def get_spotify_track_title() -> str | None:
     """Returns the title of the track currently playing on Spotify."""
-    if HAS_PYCAW:
-        try:
-            # pycaw doesn't provide track title easily; fall back to gdbus
-            pass
     if HAS_GST:
         try:
             out = subprocess.check_output(

@@ -7,9 +7,12 @@ Windows port available via optional dependencies and platform-aware init.
 
 from __future__ import annotations
 
-from app.core.config import get_config
+import os
+from pathlib import Path
 import sys
 from typing import Literal
+
+from app.core.config import get_config
 
 # Platform-aware configuration
 _config = get_config()

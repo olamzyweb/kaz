@@ -11,6 +11,8 @@ import socket
 SOCK_PATH = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "kaz-ui.sock")
 
 def send(event: dict) -> bool:
+    if not hasattr(socket, "AF_UNIX"):
+        return False
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
             s.settimeout(0.2)
@@ -39,6 +41,8 @@ _level_sock: socket.socket | None = None
 
 def send_level(level: float) -> bool:
     """High-rate (~30/s) loudness updates: keep one connection open instead of reconnecting for every message."""
+    if not hasattr(socket, "AF_UNIX"):
+        return False
     global _level_sock
     msg = (json.dumps({"type": "level", "v": round(max(0.0, min(1.0, level)), 3)}) + "\n").encode()
     for _ in (0, 1):
