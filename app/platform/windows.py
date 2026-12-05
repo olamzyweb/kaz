@@ -112,14 +112,7 @@ class WindowsAdapter(PlatformAdapter):
                 return True
             except Exception:
                 pass
-        if _has_module("pywin32"):
-            import win32gui
-            import win32con
-            try:
-                win32gui.MessageBox(0, body, title, win32con.MB_OK | win32con.MB_ICONINFORMATION)
-                return True
-            except Exception:
-                pass
+        # No MessageBox fallback: it is modal and would block the daemon until clicked.
         return False
 
     async def take_screenshot(self, to_clipboard: bool = True) -> Tuple[bool, str]:
@@ -149,30 +142,25 @@ class WindowsAdapter(PlatformAdapter):
             return False, f"Failed to open {name}: {exc}"
 
     async def set_volume(self, level: int, change: str = "set") -> Tuple[bool, str]:
+        """`level` is the target for "set" and the step for "up"/"down"."""
         if not _has_module("pycaw"):
-            return False, "Volume control is not yet implemented for windows. Install pycaw."
-        from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
-        from comtypes import CLSCTX_ALL
-        from ctypes import cast, POINTER
+            return False, "Volume control needs pycaw (pip install pycaw)."
+        from pycaw.pycaw import AudioUtilities
         try:
-            devices = AudioUtilities.GetSpeakers()
-            interface = devices.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None)
-            volume = cast(interface, POINTER(IAudioEndpointVolume))
-            if change == "set":
-                volume.SetMasterVolumeLevelScalar(level / 100.0, None)
-            elif change == "up":
-                current = volume.GetMasterVolumeLevelScalar()
-                volume.SetMasterVolumeLevelScalar(min(1.0, current + level / 100.0), None)
-            elif change == "down":
-                current = volume.GetMasterVolumeLevelScalar()
-                volume.SetMasterVolumeLevelScalar(max(0.0, current - level / 100.0), None)
-            return True, f"Volume {change} to {level}."
+            volume = AudioUtilities.GetSpeakers().EndpointVolume  # pycaw 2024+; the old .Activate() API is gone
+            if change in ("mute", "unmute"):
+                volume.SetMute(change == "mute", None)
+                return True, "Muted." if change == "mute" else "Unmuted."
+            current = volume.GetMasterVolumeLevelScalar()
+            target = {"up": current + level / 100.0, "down": current - level / 100.0}.get(change, level / 100.0)
+            volume.SetMasterVolumeLevelScalar(max(0.0, min(1.0, target)), None)
+            return True, f"Volume set to {round(max(0.0, min(1.0, target)) * 100)}%."
         except Exception as exc:
             return False, f"Volume control failed: {exc}"
 
     async def media_control(self, action: str) -> Tuple[bool, str]:
-        if not _has_module("pywin32"):
-            return False, "Media control is not yet implemented for windows. Install pywin32."
+        if not _has_module("win32api"):  # pywin32 has no module named "pywin32"
+            return False, "Media control needs pywin32 (pip install pywin32)."
         import win32api
         import win32con
         vk_map = {

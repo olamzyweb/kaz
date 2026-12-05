@@ -39,7 +39,7 @@ pip install -e ".[stt,tts,vision,remote,ui,dev]"
 Windows-specific platform dependencies:
 
 ```bash
-pip install pywin32 pycaw mss win10toast
+pip install pywin32 pycaw mss win10toast PyAudioWPatch
 ```
 
 | Package | Used by |
@@ -48,18 +48,22 @@ pip install pywin32 pycaw mss win10toast
 | `pycaw` | System volume control via Windows Core Audio |
 | `mss` | Cross-platform screenshot capture |
 | `win10toast` | Windows Toast notifications |
+| `PyAudioWPatch` | Computer-audio capture (WASAPI loopback) for meeting recording and the Interview Copilot |
 
 ## Configuration Paths
 
-On Windows, KAZ uses Windows-standard user directories instead of Linux
-`~/.config/` and `~/.local/share/`:
+The user config file uses the Windows-standard folder. Runtime data does not
+yet: about 14 modules and `config/config.yaml` hard-code
+`~/.local/share/kaz-ai`, which on Windows is
+`C:\Users\<you>\.local\share\kaz-ai`. It works there; moving it to
+`%LOCALAPPDATA%\KAZ AI` would need a one-time data migration.
 
-| Item | Linux path | Windows path |
+| Item | Linux path | Windows path (actual) |
 |------|-----------|--------------|
 | Config file | `~/.config/kaz-ai/config.yaml` | `%APPDATA%\KAZ AI\config.yaml` |
-| Database / data | `~/.local/share/kaz-ai/kaz-ai.db` | `%LOCALAPPDATA%\KAZ AI\kaz-ai.db` |
-| Logs | `~/.local/share/kaz-ai/logs/` | `%LOCALAPPDATA%\KAZ AI\logs\` |
-| Voices / models | `~/.local/share/kaz-ai/voices/` | `%LOCALAPPDATA%\KAZ AI\voices\` |
+| Database / data | `~/.local/share/kaz-ai/kaz-ai.db` | `%USERPROFILE%\.local\share\kaz-ai\kaz-ai.db` |
+| Logs (incl. `hud.log`) | `~/.local/share/kaz-ai/logs/` | `%USERPROFILE%\.local\share\kaz-ai\logs\` |
+| Voices / models | `~/.local/share/kaz-ai/voices/` | `%USERPROFILE%\.local\share\kaz-ai\voices\` |
 
 Create `config.yaml` at `%APPDATA%\KAZ AI\config.yaml` to override defaults
 from `config/config.yaml` without modifying tracked files.
@@ -207,8 +211,18 @@ hotkey:
 - Only one global hotkey is registered at a time.
 - If the hotkey fails with err=1409, another app or Windows owns it: pick a
   different combination.
-- `kaz-ai stop` uses `pkill` and does nothing on Windows. Stop a daemon with
-  the HUD's shutdown button or by ending the process.
+- `kaz-ai stop` sends `quit` to the daemon over its control pipe (the HUD
+  closes with it). A terminal-mode session stops with `exit` or Ctrl+C.
+
+### Hold-to-ask and selected text
+
+Linux reads Right Ctrl through `evdev`. Windows polls `GetAsyncKeyState` for
+Right Ctrl and the left mouse button only (no other key is read). Hold Right
+Ctrl, drag-select text, release: KAZ presses Ctrl+C in that app, reads the
+copy, puts your previous clipboard text back, and opens the Ask panel. It only
+fires when the mouse button went down during the hold, so ordinary Right Ctrl
+shortcuts never trigger it. Daemon mode only, same as Linux. Non-text
+clipboard content (for example an image) is not restored, also same as Linux.
 
 ## Local IPC (daemon control and HUD)
 
@@ -277,12 +291,53 @@ backend over localhost.
 
 | Area | Limitation |
 |------|------------|
-| **Global hotkey** | No built-in `Super + Space` listener yet. Use an external hotkey tool or run CLI commands manually. |
+| **Media control** | Sends the Windows media keys. There is one play/pause key, so "play" and "pause" both toggle, and the result is not verified (Linux checks MPRIS state). |
+| **Spotify** | Opens the track (or search) URI in the Spotify app. Playback is not confirmed, and the reply says so. |
+| **Meeting recording** | Saved as 16 kHz mono WAV parts (`meeting-000.wav`, 10 minutes each, about 115 MB per hour) instead of Opus, because ffmpeg is not assumed on Windows. |
+| **Interview Copilot screen crops** | `app/copilot/screen.py` crops with ffmpeg, so area crops need ffmpeg on PATH (its test fails without it). |
+| **USB device alerts** | Linux only (`lsusb`). |
 | **Screen capture** | Uses `mss` (full-screen capture). No per-app window capture or Wayland-safe portal equivalent. |
-| **Audio** | Uses `pycaw` / Windows Core Audio. PulseAudio/PipeWire-specific features (e.g. monitor source capture for Interview Copilot) may not work without additional Windows audio loopback setup. |
 | **GTK UI** | The GTK4/libadwaita overlay is not used on Windows. Electron HUD is the recommended UI. |
-| **systemd** | Not available. Use Task Scheduler, NSSM, or a startup shortcut instead. |
 | **Tailscale phone remote** | Works on Windows, but you must install Tailscale for Windows separately. |
+
+### Tool ports
+
+These tools have Windows branches, with no new dependencies:
+
+| Tool | Windows implementation |
+|------|------------------------|
+| `set_volume` | `WindowsAdapter.set_volume` via pycaw `EndpointVolume` (set, 5% up/down, mute, unmute) |
+| `media_control` | `WindowsAdapter.media_control` (media keys) |
+| `lock_screen` | `LockWorkStation` |
+| `set_dark_mode` | HKCU `...\Themes\Personalize` (`AppsUseLightTheme`, `SystemUsesLightTheme`) plus an `ImmersiveColorSet` broadcast |
+| `system_status` | `GlobalMemoryStatusEx`, `GetTickCount64`, `GetSystemPowerStatus`, `netsh wlan show interfaces` |
+| system monitor | battery as above, Windows Network List Manager for online/offline, `GetLastInputInfo` for idle time |
+| `open_file` | `os.startfile` |
+| sounds, reminder and calendar chimes | `winsound` with KAZ's generated WAV effects |
+| desktop toasts | `WindowsAdapter.notify` (win10toast), only when `notifications.desktop_toasts` is true |
+| `dictate_and_type` | pastes with Ctrl+V |
+| `open_application` / `close_application` | `app/desktop/windows_apps.py`: Start Menu shortcuts (exact, prefix, then whole-word match; maintenance shortcuts such as "reset" or "uninstall" never match), PATH, then App Paths. "files" opens Explorer and "terminal" opens Windows Terminal or PowerShell. Closing asks the app to close (`taskkill` without `/F`) and never targets Explorer. |
+| `play_spotify` | `spotify:` URI via `os.startfile` |
+
+### Computer audio (meeting recording and Interview Copilot)
+
+Both need what the computer plays (the other people on a call), which Windows
+exposes as the WASAPI loopback of the default output device. PyAudioWPatch
+opens it; `app/audio/loopback_windows.py` downmixes to 16 kHz mono with numpy
+and writes plain WAV, so ffmpeg is not needed. Loopback sends no frames while
+nothing plays, so silence is filled with zeros.
+
+- **Interview Copilot**: `MonitorCapture` records 4-second loopback chunks into
+  `%TEMP%\kaz-ai-copilot`.
+- **Meeting recording** (`record_meeting`): starts a detached
+  `python -m app.audio.loopback_windows record <folder>` process, so a daemon
+  restart does not cut the recording (the Linux version uses a systemd unit for
+  the same reason). It mixes the microphone (boosted 2.5x, as on Linux) with the
+  loopback, using the microphone as the clock, into 10-minute WAV parts that
+  stay under Groq's upload limit. "Stop recording" creates a `stop` file in the
+  meeting folder; the recorder closes its file and exits (forced after 10 s;
+  the WAV headers are rewritten on every write, so the file stays valid).
+  Without a microphone it records only the computer audio, and the reply says so.
 
 ## Testing
 

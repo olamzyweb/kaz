@@ -1629,6 +1629,10 @@ async def _grab_selection() -> str:
         except Exception:
             return ""
 
+    if sys.platform == "win32":
+        from app.desktop.clipboard import copy_selection_windows
+        return await copy_selection_windows()
+
     if shutil.which("wl-paste") and shutil.which("ydotool"):
         from app.desktop.screenshot import _ydotool
         before = run(["wl-paste", "-n"])
@@ -1866,6 +1870,11 @@ def _main_impl():
             print("KAZ isn't running.")
         else:
             print("HUD hidden." if reply == "hidden" else "HUD shown.")
+    elif args.cmd == "stop" and sys.platform == "win32":
+        # No pkill on Windows: ask the daemon to quit over its control pipe (its HUD closes with it).
+        from app.core.control import send_command
+        print("Stopped the KAZ daemon." if send_command("quit") else
+              "No KAZ daemon is running. A terminal session stops with 'exit' or Ctrl+C.")
     elif args.cmd == "stop":
         try:
             subprocess.run(["pkill", "-f", "kaz-ai start"], check=False)
