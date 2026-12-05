@@ -46,7 +46,7 @@ pip install pywin32 pycaw mss win10toast PyAudioWPatch
 |---------|---------|
 | `pywin32` | Clipboard, active window, media keys, notifications fallback |
 | `pycaw` | System volume control via Windows Core Audio |
-| `mss` | Cross-platform screenshot capture |
+| `mss` | Screenshots (`take_screenshot`, Interview Copilot Screen Assist) |
 | `win10toast` | Windows Toast notifications |
 | `PyAudioWPatch` | Computer-audio capture (WASAPI loopback) for meeting recording and the Interview Copilot |
 
@@ -294,7 +294,6 @@ backend over localhost.
 | **Media control** | Sends the Windows media keys. There is one play/pause key, so "play" and "pause" both toggle, and the result is not verified (Linux checks MPRIS state). |
 | **Spotify** | Opens the track (or search) URI in the Spotify app. Playback is not confirmed, and the reply says so. |
 | **Meeting recording** | Saved as 16 kHz mono WAV parts (`meeting-000.wav`, 10 minutes each, about 115 MB per hour) instead of Opus, because ffmpeg is not assumed on Windows. |
-| **Interview Copilot screen crops** | `app/copilot/screen.py` crops with ffmpeg, so area crops need ffmpeg on PATH (its test fails without it). |
 | **USB device alerts** | Linux only (`lsusb`). |
 | **Screen capture** | Uses `mss` (full-screen capture). No per-app window capture or Wayland-safe portal equivalent. |
 | **GTK UI** | The GTK4/libadwaita overlay is not used on Windows. Electron HUD is the recommended UI. |
@@ -318,6 +317,7 @@ These tools have Windows branches, with no new dependencies:
 | `dictate_and_type` | pastes with Ctrl+V |
 | `open_application` / `close_application` | `app/desktop/windows_apps.py`: Start Menu shortcuts (exact, prefix, then whole-word match; maintenance shortcuts such as "reset" or "uninstall" never match), PATH, then App Paths. "files" opens Explorer and "terminal" opens Windows Terminal or PowerShell. Closing asks the app to close (`taskkill` without `/F`) and never targets Explorer. |
 | `play_spotify` | `spotify:` URI via `os.startfile` |
+| Interview Copilot Screen Assist | screenshot via mss (`grab_screen_png()` in `app/platform/windows.py`); JPEG convert and area crop with Pillow when ffmpeg is absent |
 
 ### Computer audio (meeting recording and Interview Copilot)
 

@@ -17,6 +17,20 @@ def _has_module(module_name: str) -> bool:
         return False
 
 
+def grab_screen_png() -> str:
+    """All monitors as one PNG in the temp folder (sync, so the copilot can use it too). Needs mss."""
+    from mss import mss
+    from mss.tools import to_png
+    import tempfile
+    import os
+    with mss() as sct:
+        shot = sct.grab(sct.monitors[0])
+        fd, path = tempfile.mkstemp(suffix=".png", prefix="kaz-screenshot-")
+        os.close(fd)
+        to_png(shot.rgb, shot.size, output=path)
+    return path
+
+
 class WindowsAdapter(PlatformAdapter):
     """Platform adapter backed by Win32 APIs and Windows Core Audio."""
 
@@ -118,18 +132,8 @@ class WindowsAdapter(PlatformAdapter):
     async def take_screenshot(self, to_clipboard: bool = True) -> Tuple[bool, str]:
         if not _has_module("mss"):
             return False, "Screenshots are not yet implemented for windows. Install mss."
-        from mss import mss
-        from mss.tools import to_png
-        import tempfile
-        import os
         try:
-            with mss() as sct:
-                monitor = sct.monitors[0]
-                screenshot = sct.grab(monitor)
-                fd, path = tempfile.mkstemp(suffix=".png", prefix="kaz-screenshot-")
-                os.close(fd)
-                to_png(screenshot.raw, screenshot.size, output=path)
-                return True, path
+            return True, grab_screen_png()
         except Exception as exc:
             return False, f"Screenshot failed: {exc}"
 
