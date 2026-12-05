@@ -444,6 +444,23 @@ def _systemctl_user(action: str, unit: str) -> None:
     except Exception:
         pass
 
+def _hud_service(action: str) -> None:
+    """Start/stop the HUD: systemd kaz-ui.service on Linux, a child process on Windows."""
+    if sys.platform == "win32":
+        from app.ui import hud
+        hud.start() if action == "start" else hud.stop()
+    else:
+        _systemctl_user(action, "kaz-ui.service")
+
+async def _wait_for_hud() -> None:
+    from app.core.ipc import ipc_exists
+    from app.ui.bridge import SOCK_PATH
+    for _ in range(50):  # up to ~7s for the HUD to open its socket
+        if ipc_exists(SOCK_PATH):
+            break
+        await asyncio.sleep(0.15)
+    await asyncio.sleep(0.4)
+
 async def _enter_standby(tts, cancel_session: bool = False) -> None:
     """Go quiet: remember it on disk, stop the HUD (frees its RAM), mute alerts. Alarms/timers you set still ring."""
     global _quiet
@@ -456,7 +473,7 @@ async def _enter_standby(tts, cancel_session: bool = False) -> None:
         pass
     if cancel_session and _session_task and not _session_task.done():
         _session_task.cancel()
-    _systemctl_user("stop", "kaz-ui.service")
+    _hud_service("stop")
 
 async def _wake() -> None:
     """Leave standby (the shortcut was pressed): bring the HUD back and restore its timers."""
@@ -465,13 +482,8 @@ async def _wake() -> None:
         return
     _quiet = False
     STANDBY_FLAG.unlink(missing_ok=True)
-    _systemctl_user("start", "kaz-ui.service")
-    from app.ui.bridge import SOCK_PATH
-    for _ in range(50):  # up to ~7s for the HUD to open its socket
-        if os.path.exists(SOCK_PATH):
-            break
-        await asyncio.sleep(0.15)
-    await asyncio.sleep(0.4)
+    _hud_service("start")
+    await _wait_for_hud()
     from app.tools.timer_alarm import resync_hud
     resync_hud()
 
@@ -1094,6 +1106,12 @@ async def handle_start(args):
             is_quiet=is_quiet,
         )
         await sys_mon.start(tts=tts, overlay=overlay)
+
+    from app.core.ipc import IS_WINDOWS
+    if IS_WINDOWS and not _quiet:  # no systemd kaz-ui.service on Windows: KAZ launches the HUD itself
+        from app.ui import hud
+        if hud.start():
+            await _wait_for_hud()
 
     if not args.daemon:
         overlay.show("Listening", greeting_text)

@@ -17,6 +17,14 @@ def ipc_path(name: str) -> str:
         return "\\\\.\\pipe\\" + name
     return os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), name + ".sock")
 
+def ipc_exists(path: str) -> bool:
+    """Whether a server is listening. os.path.exists() is always False for a named pipe, and opening
+    one would take a server instance, so on Windows look the name up in the pipe namespace."""
+    if IS_WINDOWS:
+        prefix = "\\\\.\\pipe\\"
+        return path.startswith(prefix) and path[len(prefix):] in os.listdir(prefix)
+    return os.path.exists(path)
+
 def open_pipe(path: str, mode: str, timeout: float):
     """Open a named pipe client end. Unlike a unix socket there is no connect backlog: the server
     keeps only a few instances waiting, so a burst of clients finds it busy (open() raises a plain

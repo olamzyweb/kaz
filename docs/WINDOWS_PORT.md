@@ -225,8 +225,15 @@ pipes with the same newline-delimited protocol. Paths come from
   and administrators, so other accounts cannot send commands.
 - A pipe has no connect backlog, so clients retry briefly while the server is
   busy (`open_pipe()` in `app/core/ipc.py`). A missing server fails at once.
-- The HUD does not start on its own yet. Run it with
-  `ui\node_modules\electron\dist\electron.exe ui` (or `npm start` in `ui/`).
+- `kaz-ai start` (both modes) launches the HUD itself (`app/ui/hud.py`), since
+  there is no `kaz-ui.service`. Standby closes it, waking reopens it, and it
+  closes when KAZ exits. A HUD you started by hand is reused, not duplicated.
+  HUD output goes to `hud.log` next to `kaz-ai.log`. If
+  `ui\node_modules\electron\dist\electron.exe` is missing, KAZ logs a warning
+  and runs without the HUD: run `npm install` in `ui/` (if the Electron
+  download stalls, `node node_modules/electron/install.js` retries it).
+- `os.path.exists()` is always False for a named pipe, so "is it listening"
+  checks use `ipc_exists()`, which looks the name up in `\\.\pipe\`.
 
 ## System Tray / Background Service
 
