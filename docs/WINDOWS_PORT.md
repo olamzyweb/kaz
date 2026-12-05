@@ -146,19 +146,25 @@ KAZ AI now includes a native Windows global hotkey listener using
 
 | Hotkey | Action |
 |--------|--------|
-| `Win + Space` | Toggle KAZ AI voice listen/respond cycle |
+| `Win + Alt + Space` | Toggle KAZ AI voice listen/respond cycle |
+
+Windows reserves `Win + Space` for switching keyboard layouts, so
+`RegisterHotKey` always fails for it (error 1409). When the configured key is
+the shared default `Super+Space` (or `Win+Space`), `Config.hotkey` uses
+`Win+Alt+Space` on Windows instead.
 
 ### How it works
 
 - `WindowsHotkeyManager` creates a message-only window and registers the
   hotkey via `RegisterHotKey`. A background thread runs the Win32 message
   loop (`GetMessage`/`DispatchMessage`).
-- When `Win + Space` is pressed, the listener calls
-  `_toggle_session()` on the running daemon via
-  `asyncio.run_coroutine_threadsafe` — the same code path used by `kaz-ai
-  toggle` on Linux.
-- On daemon shutdown, the listener is stopped and the hotkey is
-  unregistered.
+- `kaz-ai start` (terminal mode) starts the listener too. Each press calls
+  `_toggle_session()` through `asyncio.run_coroutine_threadsafe`, using the
+  event loop captured on the main thread (`_start_windows_hotkey` in
+  `app/main.py`).
+- On shutdown, the listener is stopped and the hotkey is unregistered.
+- A key with no modifier is refused, so a bad config can never take over the
+  bare spacebar.
 
 ### Dependencies
 
@@ -176,28 +182,35 @@ pip install pywin32
 kaz-ai test-hotkey
 
 # Expected output:
-# Hotkey Win+Space: OK — Win32 global hotkey listener verified
+# Hotkey Win+Alt+Space: OK - Win32 global hotkey listener verified
 ```
+
+`test-hotkey` only starts and stops the listener. Whether registration
+succeeded is logged by `kaz-ai.hotkey` ("registered via Win32
+RegisterHotKey" or "Failed to register hotkey ... err=").
 
 ### Binding a different key
 
-The hotkey key string is read from `config.yaml` under `hotkey` (default:
-`Win+Space`). Supported modifier names: `win`, `shift`, `ctrl`, `alt`.
-Supported key: `space`. Example `~/.config/kaz-ai/config.yaml`:
+Set `KAZ_AI_HOTKEY` in `.env`, or `hotkey.key` in your user `config.yaml`.
+Supported modifier names: `win`, `super`, `meta`, `shift`, `ctrl`, `alt`.
+Supported key: `space`. Free combinations checked on Windows 10:
+`Win+Alt+Space`, `Ctrl+Alt+Space`, `Ctrl+Shift+Space` (the last clashes with
+VS Code parameter hints).
 
 ```yaml
-hotkey: "Win+Space"
+hotkey:
+  key: "Ctrl+Alt+Space"
 ```
 
 ### Limitations
 
 - Only one global hotkey is registered at a time.
-- `Win + Space` may conflict with existing Windows shortcuts (e.g. some IME
-  input language switchers). If the hotkey fails to register, change it in
-  `config.yaml`.
-- The listener runs only while the KAZ daemon is active. It is not a
-  system-wide service — use Task Scheduler or NSSM (see below) to run KAZ
-  in the background.
+- If the hotkey fails with err=1409, another app or Windows owns it: pick a
+  different combination.
+- Daemon mode (`kaz-ai start --daemon`) does not work on Windows yet: its
+  control socket uses `asyncio.start_unix_server`, which Windows Python does
+  not have. Use `kaz-ai start` until that is ported, so the Task Scheduler and
+  NSSM options below are not usable yet.
 
 ## System Tray / Background Service
 
