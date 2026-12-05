@@ -158,7 +158,7 @@ class WindowsHotkeyManager:
         vk = 0
         for part in key.lower().split("+"):
             part = part.strip()
-            if part in ("win", "windows", "lwin", "rwin"):
+            if part in ("win", "windows", "lwin", "rwin", "super", "meta"):
                 mods |= MOD_WIN
             elif part == "shift":
                 mods |= MOD_SHIFT
@@ -189,6 +189,10 @@ class WindowsHotkeyManager:
 
         try:
             if self._stop_event.is_set():
+                return
+            # A bare key (no modifier) would hijack that key system-wide, e.g. every Space press.
+            if not mods or not vk:
+                logger.error("Refusing hotkey %r: needs a modifier and a supported key", self.key)
                 return
 
             # Register a window class for our message-only window
@@ -225,8 +229,10 @@ class WindowsHotkeyManager:
 
             # Register the global hotkey
             if not ctypes.windll.user32.RegisterHotKey(self._hwnd, self.hotkey_id, mods, vk):
+                err = ctypes.windll.kernel32.GetLastError()
+                hint = " (already taken by Windows or another app; set KAZ_AI_HOTKEY)" if err == 1409 else ""
                 logger.error(
-                    "Failed to register hotkey %s (mods=0x%x, vk=0x%x)", self.key, mods, vk
+                    "Failed to register hotkey %s (mods=0x%x, vk=0x%x, err=%s)%s", self.key, mods, vk, err, hint
                 )
                 return
 

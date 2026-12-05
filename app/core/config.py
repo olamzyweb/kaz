@@ -128,7 +128,11 @@ class Config:
 
     @property
     def hotkey(self) -> str:
-        return self.get("hotkey.key", "Super+Space")
+        key = self.get("hotkey.key", "Super+Space")
+        # Windows reserves Win+Space (keyboard layout switch), so RegisterHotKey always fails for it.
+        if sys.platform == "win32" and key.replace(" ", "").lower() in ("super+space", "win+space"):
+            return "Win+Alt+Space"
+        return key
 
     @property
     def ai_host(self) -> str:

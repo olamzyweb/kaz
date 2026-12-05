@@ -1179,15 +1179,8 @@ async def handle_start(args):
                 return "bye"
             return "unknown"
 
-        # Windows global hotkey listener (Win32 RegisterHotKey in a background thread)
         if sys.platform in ("win32", "cygwin"):
-            hm.on_trigger(
-                lambda: asyncio.run_coroutine_threadsafe(
-                    _toggle_session(ctx), asyncio.get_running_loop()
-                )
-            )
-            hm.start()
-            logger.info(f"Hotkey {cfg.hotkey} registered via Win32 global hotkey")
+            _start_windows_hotkey(hm, ctx)
 
         from app.desktop.music_watch import watch as _music_watch
         _music_task = asyncio.create_task(_music_watch(lambda: _quiet))
@@ -1327,6 +1320,10 @@ async def handle_start(args):
 
         from app.ai.router import get_router
         router = get_router()
+        if sys.platform in ("win32", "cygwin"):
+            from types import SimpleNamespace
+            from app.audio.stt import SpeechRecognizer
+            _start_windows_hotkey(hm, SimpleNamespace(reg=reg, overlay=overlay, tts=tts, router=router, stt=SpeechRecognizer()))
         while True:
             try:
                 cmd = await asyncio.get_event_loop().run_in_executor(None, lambda: input("kaz-ai> ").strip())
@@ -1400,6 +1397,8 @@ async def handle_start(args):
                     await restore_spotify()
                 continue
 
+        if sys.platform in ("win32", "cygwin"):
+            hm.stop()
         overlay.hide()
         logger.info("KAZ AI stopped.")
 
@@ -1645,6 +1644,13 @@ async def _handle_selection(ctx, payload: dict) -> str:
     return "ok"
 
 _session_task: asyncio.Task | None = None
+
+def _start_windows_hotkey(hm, ctx) -> None:
+    """Each Win32 hotkey press toggles a voice session. The callback runs on the hotkey thread, so the
+    event loop is captured here, on the loop's own thread."""
+    loop = asyncio.get_running_loop()
+    hm.on_trigger(lambda: asyncio.run_coroutine_threadsafe(_toggle_session(ctx), loop))
+    hm.start()
 
 async def _toggle_session(ctx) -> str:
     global _session_task
