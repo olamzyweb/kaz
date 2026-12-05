@@ -8,16 +8,12 @@ from __future__ import annotations
 import asyncio
 import re
 import subprocess
+import sys
 import time
 from typing import Optional
 
-# Try pycaw for Windows Core Audio support
-try:
-    from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
-    from comtypes import CLSCTX_ALL
-    HAS_PYCAW = True
-except ImportError:
-    HAS_PYCAW = False
+# Windows: Spotify's own state and audio session (app/desktop/spotify_windows.py), never the system volume.
+IS_WINDOWS = sys.platform == "win32"
 
 # Fallback: gdbus MPRIS (Linux)
 try:
@@ -34,13 +30,9 @@ _announced_music_interrupt: bool = False
 
 def is_spotify_playing() -> bool:
     """Checks if Spotify is running and currently playing music."""
-    if HAS_PYCAW:
-        try:
-            devices = AudioUtilities.GetSpeakers()
-            # Simple check: if pycaw works, assume Spotify can be controlled
-            return True
-        except Exception:
-            pass
+    if IS_WINDOWS:
+        from app.desktop import spotify_windows
+        return spotify_windows.current_track() is not None
     if HAS_GST:
         try:
             out = subprocess.check_output(
@@ -58,15 +50,10 @@ def is_spotify_playing() -> bool:
 
 def get_spotify_volume() -> float:
     """Returns Spotify volume as float (0.0 to 1.0)."""
-    if HAS_PYCAW:
-        try:
-            devices = AudioUtilities.GetSpeakers()
-            interface = devices.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None)
-            from ctypes import cast, POINTER
-            volume = cast(interface, POINTER(IAudioEndpointVolume))
-            return volume.GetMasterVolumeLevelScalar()
-        except Exception:
-            pass
+    if IS_WINDOWS:
+        from app.desktop import spotify_windows
+        v = spotify_windows.get_volume()
+        return v / 100.0 if v is not None else 1.0
     if HAS_GST:
         try:
             out = subprocess.check_output(
@@ -86,6 +73,10 @@ def get_spotify_volume() -> float:
 
 def get_spotify_track_title() -> str | None:
     """Returns the title of the track currently playing on Spotify."""
+    if IS_WINDOWS:
+        from app.desktop import spotify_windows
+        track = spotify_windows.current_track()
+        return track["title"] if track else None
     if HAS_GST:
         try:
             out = subprocess.check_output(
@@ -132,16 +123,10 @@ def should_announce_music_interrupt(vol_threshold: float = 0.35) -> bool:
 def set_spotify_volume(val: float):
     """Sets Spotify volume via the best available method."""
     val = max(0.0, min(1.0, val))
-    if HAS_PYCAW:
-        try:
-            devices = AudioUtilities.GetSpeakers()
-            interface = devices.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None)
-            from ctypes import cast, POINTER
-            volume = cast(interface, POINTER(IAudioEndpointVolume))
-            volume.SetMasterVolumeLevelScalar(val, None)
-            return
-        except Exception:
-            pass
+    if IS_WINDOWS:
+        from app.desktop import spotify_windows
+        spotify_windows.set_volume(val * 100)
+        return
     # Fallback: just note the intent; actual endpoint vol is handled separately
     pass
 

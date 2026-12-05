@@ -73,6 +73,12 @@ def set_volume(percent: float) -> int | None:
         return None
 
 
+def current_track() -> dict | None:
+    """The playing track, None when Spotify is closed, paused or idle (also used by app/audio/ducking.py)."""
+    pids = _pids()
+    return parse(_titles(pids)) if pids else None
+
+
 def now_playing() -> dict:
     global _last
     pids = _pids()

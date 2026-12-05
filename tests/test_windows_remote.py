@@ -105,3 +105,23 @@ def test_pairing_hints_on_windows_without_tailscale(monkeypatch, capsys):
     main._print_remote_pairing()
     out = capsys.readouterr().out
     assert "tailscale.com/download/windows" in out and "sudo" not in out and "dnf" not in out
+
+
+def test_ducking_uses_spotify_not_the_system_volume(monkeypatch):
+    """Windows ducking once reported Spotify as always playing, so the first reply began "Sorry to interrupt your
+    music" with no music on, and it targeted the whole system volume."""
+    from app.audio import ducking
+    from app.desktop import spotify_windows as sw
+    monkeypatch.setattr(ducking, "IS_WINDOWS", True)
+    monkeypatch.setattr(ducking, "_announced_music_interrupt", False)
+    monkeypatch.setattr(sw, "current_track", lambda: None)
+    assert ducking.is_spotify_playing() is False
+    assert ducking.should_announce_music_interrupt() is False
+    set_calls = []
+    monkeypatch.setattr(sw, "current_track", lambda: {"title": "Free Mind", "artist": "Tems"})
+    monkeypatch.setattr(sw, "get_volume", lambda: 80)
+    monkeypatch.setattr(sw, "set_volume", lambda p: set_calls.append(round(p)))
+    assert ducking.is_spotify_playing() and ducking.get_spotify_volume() == 0.8
+    assert ducking.get_spotify_track_title() == "Free Mind"
+    ducking.set_spotify_volume(0.15)
+    assert set_calls == [15]

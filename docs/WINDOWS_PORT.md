@@ -298,7 +298,7 @@ backend over localhost.
 | **Screen capture** | Uses `mss` (full-screen capture). No per-app window capture or Wayland-safe portal equivalent. |
 | **GTK UI** | The GTK4/libadwaita overlay is not used on Windows. Electron HUD is the recommended UI. |
 | **Tailscale phone remote** | Works on Windows, but you must install Tailscale for Windows separately. See "Phone remote" below. |
-| **KAZ's voice latency** | With the default `en_GB-cori-high` voice, Piper needs about 3.8 s to render 2.6 s of speech on a modest laptop CPU, so each sentence starts a few seconds late. A medium-quality voice (`speech.tts.voice`) is faster. |
+| **KAZ's voice latency** | The repo default `en_GB-cori-high` renders slower than real time on a modest laptop CPU (15.7 s for 8 s of speech on the test machine); `en_GB-cori-medium` took 1.6 s for the same text. Set the voice per PC in `%APPDATA%\KAZ AI\config.yaml` (`speech: tts: voice:`), which overrides `config/config.yaml`. |
 
 ### Tool ports
 
@@ -321,6 +321,7 @@ These tools have Windows branches, with no new dependencies:
 | `take_screenshot` | `app/desktop/screenshot_windows.py`: whole screen via mss, saved to `Pictures\Screenshots` and copied to the clipboard as an image; area mode opens Win+Shift+S |
 | Spotify now playing and volume | `app/desktop/spotify_windows.py`: track from the Spotify window title ("Artist - Song"), volume from Spotify's own audio session (pycaw). Paused is reported only for the track last seen playing, as on Linux |
 | KAZ's voice | Piper renders in-process with the voice kept loaded (a fresh `python -m piper` costs about 5 s per sentence on Windows), and `app/audio/playback_windows.py` plays the WAV on its own sounddevice stream, so chimes cannot cut it off and barge-in still stops it. Needs the `stt` (sounddevice) and `tts` (piper-tts) extras |
+| Music ducking | `app/audio/ducking.py` uses `spotify_windows` (playing state from the window title, Spotify's own audio session). It used to report Spotify as always playing and aim at the system master volume |
 | Interview Copilot Screen Assist | screenshot via mss (`grab_screen_png()` in `app/platform/windows.py`); JPEG convert and area crop with Pillow when ffmpeg is absent |
 
 ### Computer audio (meeting recording and Interview Copilot)
