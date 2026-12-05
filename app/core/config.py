@@ -1,11 +1,14 @@
 """Configuration system for KAZ AI.
 
 Loads config/config.yaml + config/applications.yaml + env overrides.
-Supports ~/.config/kaz-ai/config.yaml user override and env vars.
+Supports platform-appropriate user config dir:
+- Linux/macOS: ~/.config/kaz-ai/
+- Windows: %APPDATA%\\KAZ AI\\
 """
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 from typing import Any, Dict
 import yaml
@@ -16,7 +19,33 @@ load_dotenv()
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CONFIG = PROJECT_ROOT / "config" / "config.yaml"
 APP_CONFIG = PROJECT_ROOT / "config" / "applications.yaml"
-USER_CONFIG_DIR = Path.home() / ".config" / "kaz-ai"
+
+
+def _app_data_dir() -> Path:
+    """Return the platform-appropriate application data directory.
+
+    Linux/macOS: ~/.config/kaz-ai/
+    Windows:     %APPDATA%\\KAZ AI\\
+    """
+    if sys.platform in ("win32", "cygwin"):
+        base = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
+        return Path(base) / "KAZ AI"
+    return Path.home() / ".config" / "kaz-ai"
+
+
+def _app_local_dir() -> Path:
+    """Return the platform-appropriate local application data directory.
+
+    Linux/macOS: ~/.local/share/kaz-ai/
+    Windows:     %LOCALAPPDATA%\\KAZ AI\\
+    """
+    if sys.platform in ("win32", "cygwin"):
+        base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+        return Path(base) / "KAZ AI"
+    return Path.home() / ".local" / "share" / "kaz-ai"
+
+
+USER_CONFIG_DIR = _app_data_dir()
 USER_CONFIG = USER_CONFIG_DIR / "config.yaml"
 
 def _load_yaml(path: Path) -> Dict[str, Any]:
@@ -107,7 +136,9 @@ class Config:
 
     @property
     def db_path(self) -> Path:
-        return Path(self.get("memory.db_path", "~/.local/share/kaz-ai/kaz-ai.db")).expanduser()
+        return Path(
+            self.get("memory.db_path", str(_app_local_dir() / "kaz-ai.db"))
+        ).expanduser()
 
 # singleton
 _config: Config | None = None
