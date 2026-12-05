@@ -154,10 +154,19 @@ async def run_doctor():
 
     # 11 Hotkey
     try:
-        from app.desktop.hotkey import HotkeyManager
-        hm = HotkeyManager(key=cfg.hotkey)
-        ok, msg = await hm.register()
-        results.append(("✓" if ok else "⚠", "Hotkey (Super+Space)", msg[:90]))
+        import sys
+        if sys.platform in ("win32", "cygwin"):
+            from app.desktop.windows_hotkey import WindowsHotkeyManager
+            hm = WindowsHotkeyManager(key=cfg.hotkey)
+            # Verify we can instantiate and start/stop the listener
+            hm.start()
+            hm.stop()
+            results.append(("✓", "Hotkey (Win+Space)", "Win32 global hotkey listener available"))
+        else:
+            from app.desktop.hotkey import HotkeyManager
+            hm = HotkeyManager(key=cfg.hotkey)
+            ok, msg = await hm.register()
+            results.append(("✓" if ok else "⚠", "Hotkey (Super+Space)", msg[:90]))
     except Exception as e:
         results.append(("⚠", "Hotkey", str(e)))
 
@@ -273,12 +282,20 @@ async def handle_test_model():
         await prov.close()
 
 async def handle_test_hotkey():
-    from app.desktop.hotkey import HotkeyManager
     cfg = get_config()
-    hm = HotkeyManager(key=cfg.hotkey)
-    ok, msg = await hm.register()
-    print(f"Hotkey {cfg.hotkey}: {'OK' if ok else 'WARN'} — {msg}")
-    print(hm.setup_instructions())
+    import sys
+    if sys.platform in ("win32", "cygwin"):
+        from app.desktop.windows_hotkey import WindowsHotkeyManager
+        hm = WindowsHotkeyManager(key=cfg.hotkey)
+        hm.start()
+        hm.stop()
+        print(f"Hotkey {cfg.hotkey}: OK — Win32 global hotkey listener verified")
+    else:
+        from app.desktop.hotkey import HotkeyManager
+        hm = HotkeyManager(key=cfg.hotkey)
+        ok, msg = await hm.register()
+        print(f"Hotkey {cfg.hotkey}: {'OK' if ok else 'WARN'} — {msg}")
+        print(hm.setup_instructions())
 
 def _ensure_tools_registered(reg):
     from app.tools.applications import OpenApplicationArgs, CloseApplicationArgs, open_application, close_application
@@ -1081,9 +1098,15 @@ async def handle_start(args):
         overlay.show("Listening", greeting_text)
         await tts.speak(greeting_text)
 
-    from app.desktop.hotkey import HotkeyManager
-    hm = HotkeyManager(key=cfg.hotkey)
-    ok, msg = await hm.register()
+    import sys
+    if sys.platform in ("win32", "cygwin"):
+        from app.desktop.windows_hotkey import WindowsHotkeyManager
+        hm = WindowsHotkeyManager(key=cfg.hotkey)
+        msg = f"Win32 global hotkey {cfg.hotkey}"
+    else:
+        from app.desktop.hotkey import HotkeyManager
+        hm = HotkeyManager(key=cfg.hotkey)
+        ok, msg = await hm.register()
     logger.info(f"Hotkey: {msg}")
 
     if args.daemon:
@@ -1155,6 +1178,16 @@ async def handle_start(args):
                 stop.set()
                 return "bye"
             return "unknown"
+
+        # Windows global hotkey listener (Win32 RegisterHotKey in a background thread)
+        if sys.platform in ("win32", "cygwin"):
+            hm.on_trigger(
+                lambda: asyncio.run_coroutine_threadsafe(
+                    _toggle_session(ctx), asyncio.get_running_loop()
+                )
+            )
+            hm.start()
+            logger.info(f"Hotkey {cfg.hotkey} registered via Win32 global hotkey")
 
         from app.desktop.music_watch import watch as _music_watch
         _music_task = asyncio.create_task(_music_watch(lambda: _quiet))
@@ -1268,12 +1301,17 @@ async def handle_start(args):
             except OSError as e:
                 logger.warning("Phone remote not started: %s", e)
         overlay.hide()  # HUD shows its idle capsule
-        logger.info("KAZ daemon ready. Super+Space -> `kaz-ai toggle` -> control socket.")
+        if sys.platform in ("win32", "cygwin"):
+            logger.info(f"KAZ daemon ready. {cfg.hotkey} -> Win32 global hotkey -> control socket.")
+        else:
+            logger.info("KAZ daemon ready. Super+Space -> `kaz-ai toggle` -> control socket.")
         try:
             await stop.wait()
         finally:
             if wake_listener is not None:
                 wake_listener.stop()
+            if sys.platform in ("win32", "cygwin"):
+                hm.stop()
             server.close()
     else:
         print("\nKAZ - Open-Source Desktop AI Assistant (built by TMB) Ready.")
