@@ -297,7 +297,8 @@ backend over localhost.
 | **USB device alerts** | Linux only (`lsusb`). |
 | **Screen capture** | Uses `mss` (full-screen capture). No per-app window capture or Wayland-safe portal equivalent. |
 | **GTK UI** | The GTK4/libadwaita overlay is not used on Windows. Electron HUD is the recommended UI. |
-| **Tailscale phone remote** | Works on Windows, but you must install Tailscale for Windows separately. |
+| **Tailscale phone remote** | Works on Windows, but you must install Tailscale for Windows separately. See "Phone remote" below. |
+| **KAZ's voice latency** | The repo default `en_GB-cori-high` renders slower than real time on a modest laptop CPU (15.7 s for 8 s of speech on the test machine); `en_GB-cori-medium` took 1.6 s for the same text. Set the voice per PC in `%APPDATA%\KAZ AI\config.yaml` (`speech: tts: voice:`), which overrides `config/config.yaml`. |
 
 ### Tool ports
 
@@ -317,6 +318,10 @@ These tools have Windows branches, with no new dependencies:
 | `dictate_and_type` | pastes with Ctrl+V |
 | `open_application` / `close_application` | `app/desktop/windows_apps.py`: Start Menu shortcuts (exact, prefix, then whole-word match; maintenance shortcuts such as "reset" or "uninstall" never match), PATH, then App Paths. "files" opens Explorer and "terminal" opens Windows Terminal or PowerShell. Closing asks the app to close (`taskkill` without `/F`) and never targets Explorer. |
 | `play_spotify` | `spotify:` URI via `os.startfile` |
+| `take_screenshot` | `app/desktop/screenshot_windows.py`: whole screen via mss, saved to `Pictures\Screenshots` and copied to the clipboard as an image; area mode opens Win+Shift+S |
+| Spotify now playing and volume | `app/desktop/spotify_windows.py`: track from the Spotify window title ("Artist - Song"), volume from Spotify's own audio session (pycaw). Paused is reported only for the track last seen playing, as on Linux |
+| KAZ's voice | Piper renders in-process with the voice kept loaded (a fresh `python -m piper` costs about 5 s per sentence on Windows), and `app/audio/playback_windows.py` plays the WAV on its own sounddevice stream, so chimes cannot cut it off and barge-in still stops it. Needs the `stt` (sounddevice) and `tts` (piper-tts) extras |
+| Music ducking | `app/audio/ducking.py` uses `spotify_windows` (playing state from the window title, Spotify's own audio session). It used to report Spotify as always playing and aim at the system master volume |
 | Interview Copilot Screen Assist | screenshot via mss (`grab_screen_png()` in `app/platform/windows.py`); JPEG convert and area crop with Pillow when ffmpeg is absent |
 
 ### Computer audio (meeting recording and Interview Copilot)
@@ -338,6 +343,18 @@ nothing plays, so silence is filled with zeros.
   meeting folder; the recorder closes its file and exits (forced after 10 s;
   the WAV headers are rewritten on every write, so the file stays valid).
   Without a microphone it records only the computer audio, and the reply says so.
+
+### Phone remote
+
+The phone web app (`app/remote/`) starts with KAZ on `127.0.0.1:8765`, same as Linux.
+
+1. Install Tailscale for Windows and sign in; install Tailscale on the phone with the same account.
+2. In a terminal opened as administrator: `tailscale serve --bg --https=443 localhost:8765`.
+3. `kaz-ai remote` prints the pairing link (it also finds `C:\Program Files\Tailscale\tailscale.exe` when it is not on PATH).
+
+Windows differences: KAZ's spoken reply is sent to the phone as WAV when ffmpeg is missing (larger than the
+Linux m4a; needs `piper-tts`); standby replies name the Windows hotkey; the music strip and volume slider follow
+the Spotify desktop app as described in the table above.
 
 ## Testing
 

@@ -655,7 +655,7 @@ async def process_user_command(cmd: str, overlay, tts, reg, router) -> str:
         return resp
 
     if _is_shutdown_phrase(low):
-        msg = "Okay, shutting down. Press Super and Space whenever you need me."
+        msg = f"Okay, shutting down. Press {get_config().hotkey_spoken} whenever you need me."
         print(f"KAZ: {msg}")
         _conversation_history.append({"role": "assistant", "content": msg})
         overlay.update("Speaking", msg)
@@ -1289,6 +1289,8 @@ async def handle_start(args):
                         wav, m4a = f"{d}/r.wav", f"{d}/r.m4a"
                         if not await SpeechSynthesizer().synth_wav(spoken, wav):
                             return None
+                        if not shutil.which("ffmpeg"):   # e.g. Windows: phones play WAV too, it is just larger
+                            return open(wav, "rb").read()
                         r = await asyncio.to_thread(_sp.run, ["ffmpeg", "-loglevel", "error", "-y", "-i", wav, "-c:a", "aac", "-b:a", "48k", m4a])
                         return open(m4a, "rb").read() if r.returncode == 0 else None
 
@@ -1440,7 +1442,7 @@ async def _build_context():
 
 async def run_voice_session(ctx):
     """One hotkey press: listen -> transcribe -> act/answer, continuing while KAZ asks follow-ups."""
-    from app.audio.microphone import Microphone
+    from app.audio.microphone import Microphone, _default_wav_path
     from app.audio.sounds import play_sound
     from app.audio.ducking import duck_spotify, restore_spotify
 
@@ -1455,7 +1457,7 @@ async def run_voice_session(ctx):
     asyncio.create_task(play_sound("listen"))
 
     mic = Microphone()
-    wav_path = "/tmp/kaz-ai-toggle-voice.wav"
+    wav_path = _default_wav_path("kaz-ai-toggle-voice.wav")
     try:
         has_speech, spoken_wav = await mic.record_with_vad(wav_path, max_duration=10.0)
         if not has_speech:
@@ -1512,6 +1514,12 @@ async def run_voice_session(ctx):
                 msg = f"I didn't catch that, {user_name}."
                 overlay.update("Error", msg)
                 await tts.speak(msg)
+    except Exception as e:   # a background task: without this the error is only "never retrieved" noise
+        get_logger().exception("Voice session failed")
+        msg = f"Something went wrong with listening: {e}"
+        print(f"KAZ: {msg}")
+        overlay.update("Error", msg[:120])
+        await asyncio.sleep(3)   # leave the error on the HUD long enough to read
     finally:
         await restore_spotify()
         await asyncio.sleep(1)
@@ -1744,18 +1752,24 @@ def _print_remote_pairing():
     from app.remote.server import get_token
     port = get_config().get("remote.port", 8765)
     host = None
-    if shutil.which("tailscale"):
+    ts = shutil.which("tailscale") or (r"C:\Program Files\Tailscale\tailscale.exe" if sys.platform == "win32" else None)
+    if ts and os.path.exists(ts):
         try:
-            st = json.loads(subprocess.run(["tailscale", "status", "--json"], capture_output=True, text=True, timeout=5).stdout)
+            st = json.loads(subprocess.run([ts, "status", "--json"], capture_output=True, text=True, timeout=5).stdout)
             host = (st.get("Self", {}).get("DNSName") or "").rstrip(".") or None
         except Exception:
             host = None
     if not host:
         print("Tailscale isn't set up on this laptop yet:")
-        print("  sudo dnf install tailscale && sudo systemctl enable --now tailscaled && sudo tailscale up")
+        if sys.platform == "win32":
+            print("  install Tailscale for Windows from https://tailscale.com/download/windows and sign in")
+        else:
+            print("  sudo dnf install tailscale && sudo systemctl enable --now tailscaled && sudo tailscale up")
         print("then install Tailscale on your phone and sign in with the same account. Run this command again after.")
         return
-    print(f"One-time: expose KAZ to your private network only (HTTPS, tailnet-only):\n  sudo tailscale serve --bg --https=443 localhost:{port}\n")
+    serve = f"tailscale serve --bg --https=443 localhost:{port}"
+    print("One-time: expose KAZ to your private network only (HTTPS, tailnet-only):")
+    print(f"  {serve}   (in a terminal opened as administrator)\n" if sys.platform == "win32" else f"  sudo {serve}\n")
     print("Open this on your phone (it contains your private pairing key; don't share it):")
     print(f"  https://{host}/#t={get_token()}")
     if shutil.which("qrencode"):
@@ -1833,21 +1847,21 @@ def _main_impl():
         from app.core.control import send_command
         reply = send_command("copilot-toggle", timeout=5.0)
         if reply is None:
-            print("KAZ isn't running. Press Super+Space once to start it.")
+            print("KAZ isn't running. " + ("Run kaz-ai start to start it." if sys.platform == "win32" else "Press Super+Space once to start it."))
         else:
             print(reply)
     elif args.cmd == "voice-note":
         from app.core.control import send_command
         reply = send_command("voice-note", timeout=5.0)
         if reply is None:
-            print("KAZ isn't running. Press Super+Space once to start it.")
+            print("KAZ isn't running. " + ("Run kaz-ai start to start it." if sys.platform == "win32" else "Press Super+Space once to start it."))
         else:
             print("Listening for your voice note...")
     elif args.cmd == "ask":
         from app.core.control import send_command
         reply = send_command("ask", timeout=6.0)
         if reply is None:
-            print("KAZ isn't running. Press Super+Space once to start it.")
+            print("KAZ isn't running. " + ("Run kaz-ai start to start it." if sys.platform == "win32" else "Press Super+Space once to start it."))
         elif reply == "empty":
             print("Nothing highlighted.")
     elif args.cmd == "remote" and args.code:
@@ -1860,7 +1874,7 @@ def _main_impl():
         from app.core.control import send_command
         reply = send_command("type")
         if reply is None:
-            print("KAZ isn't running. Press Super+Space once to start it.")
+            print("KAZ isn't running. " + ("Run kaz-ai start to start it." if sys.platform == "win32" else "Press Super+Space once to start it."))
         elif reply == "no-hud":
             print("The KAZ island isn't running (standby?). Press Super+Space to wake KAZ.")
     elif args.cmd == "hide":

@@ -135,6 +135,12 @@ class Config:
         return key
 
     @property
+    def hotkey_spoken(self) -> str:
+        """The hotkey as KAZ says it: "Super and Space", "Windows, Alt and Space"."""
+        parts = [{"win": "Windows", "super": "Super"}.get(p.strip().lower(), p.strip()) for p in self.hotkey.split("+")]
+        return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
+
+    @property
     def ai_host(self) -> str:
         return self.get("ai.host", "http://127.0.0.1:11434")
 

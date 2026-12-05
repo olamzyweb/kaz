@@ -145,7 +145,7 @@ class RemoteServer:
         from app.core.config import get_config
         user_name = get_config().user_name
         if self.is_quiet():
-            return web.json_response({"reply": f"I'm in standby. Wake me on the laptop with Super and Space, {user_name}."})
+            return web.json_response({"reply": f"I'm in standby. Wake me on the laptop with {get_config().hotkey_spoken}, {user_name}."})
         if self._busy.locked():
             return web.json_response({"error": "busy"}, status=429)
         since = time.time()
@@ -172,7 +172,7 @@ class RemoteServer:
         from app.core.config import get_config
         user_name = get_config().user_name
         if self.is_quiet():
-            return web.json_response({"heard": "", "reply": f"I'm in standby. Wake me on the laptop with Super and Space, {user_name}."})
+            return web.json_response({"heard": "", "reply": f"I'm in standby. Wake me on the laptop with {get_config().hotkey_spoken}, {user_name}."})
         ctype = (request.content_type or "").lower()
         ext = next((e for k, e in (("mp4", "m4a"), ("aac", "m4a"), ("webm", "webm"), ("ogg", "ogg"), ("wav", "wav"), ("mpeg", "mp3")) if k in ctype), None)
         if not ext:
@@ -218,7 +218,9 @@ class RemoteServer:
         except Exception as e:
             log.warning("remote synth failed: %s", e)
             return {}
-        return {"audio": base64.b64encode(data).decode(), "audio_type": "audio/mp4"} if data else {}
+        if not data:
+            return {}
+        return {"audio": base64.b64encode(data).decode(), "audio_type": "audio/wav" if data[:4] == b"RIFF" else "audio/mp4"}
 
     async def _state(self, request: web.Request) -> web.Response:
         if not self._authorized(request):

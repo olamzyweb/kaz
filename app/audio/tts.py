@@ -4,7 +4,42 @@ import sys
 import shutil
 import subprocess
 import asyncio
+import tempfile
 from pathlib import Path
+
+_voices: dict[str, object] = {}
+
+
+def _render_in_process(model_path: str, text: str, out_wav: str) -> bool:
+    """Windows: keep the Piper voice loaded. A fresh `python -m piper` there costs about 5 s per sentence
+    (import plus model load) before any audio is made."""
+    import wave
+    try:
+        from piper_tts import PiperVoice
+    except ImportError:
+        from piper import PiperVoice  # type: ignore
+    voice = _voices.get(model_path)
+    if voice is None:
+        voice = _voices[model_path] = PiperVoice.load(model_path)
+    with wave.open(out_wav, "wb") as w:
+        voice.synthesize_wav(text, w)
+    return Path(out_wav).stat().st_size > 44
+
+
+async def _render(piper_cmd: list[str], model_path: Path, text: str, out_wav: str) -> bool:
+    """Text to a WAV file with Piper: in-process on Windows when possible, else the piper command."""
+    if sys.platform == "win32":
+        try:
+            if await asyncio.to_thread(_render_in_process, str(model_path), text, out_wav):
+                return True
+        except Exception:
+            pass
+    proc = await asyncio.create_subprocess_exec(*piper_cmd, "--model", str(model_path), "--output_file", out_wav,
+                                                stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+                                                stderr=asyncio.subprocess.PIPE)
+    await proc.communicate(input=text.encode())
+    return proc.returncode == 0 and Path(out_wav).exists()
+
 
 class SpeechSynthesizer:
     def __init__(self, voice: str | None = None, speed: float | None = None):
@@ -70,7 +105,7 @@ class SpeechSynthesizer:
         await duck_spotify()
 
         try:
-            out_wav = "/tmp/kaz-ai-tts.wav"
+            out_wav = str(Path(tempfile.gettempdir()) / "kaz-ai-tts.wav")
             voice_name = self.voice if self.voice.endswith(".onnx") else f"{self.voice}.onnx"
             voice_dir = Path.home() / ".local" / "share" / "kaz-ai" / "voices"
             voice_dir.mkdir(parents=True, exist_ok=True)
@@ -111,19 +146,16 @@ class SpeechSynthesizer:
 
             if piper_cmd and model_path.exists():
                 try:
-                    cmd = piper_cmd + ["--model", str(model_path), "--output_file", out_wav]
-                    proc = await asyncio.create_subprocess_exec(
-                        *cmd,
-                        stdin=asyncio.subprocess.PIPE,
-                        stdout=asyncio.subprocess.PIPE,
-                        stderr=asyncio.subprocess.PIPE
-                    )
-                    await proc.communicate(input=text.encode())
+                    await _render(piper_cmd, model_path, text, out_wav)
                     player = shutil.which("paplay") or shutil.which("pw-play") or shutil.which("aplay")
-                    if player:
+                    if player or sys.platform == "win32":
                         from app.audio.levels import envelope_from_wav, stream_levels
                         envelope = envelope_from_wav(out_wav)   # the waveform follows the reply's real audio
-                        self._play_proc = await asyncio.create_subprocess_exec(player, out_wav)
+                        if player:
+                            self._play_proc = await asyncio.create_subprocess_exec(player, out_wav)
+                        else:   # Windows has none of those players
+                            from app.audio.playback_windows import WavPlayback
+                            self._play_proc = WavPlayback(out_wav)
                         self._level_task = asyncio.create_task(stream_levels(envelope))
                         await self._play_proc.wait()
                         self._stop_levels()
@@ -169,11 +201,7 @@ class SpeechSynthesizer:
                 return False
         if not model_path.exists() or not text:
             return False
-        proc = await asyncio.create_subprocess_exec(*piper_cmd, "--model", str(model_path), "--output_file", out_wav,
-                                                    stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
-                                                    stderr=asyncio.subprocess.PIPE)
-        await proc.communicate(input=text.encode())
-        return proc.returncode == 0 and Path(out_wav).exists()
+        return await _render(piper_cmd, model_path, text, out_wav)
 
     async def speak_sentences(self, text: str) -> str:
         """Stream TTS playback sentence-by-sentence for lower latency."""
