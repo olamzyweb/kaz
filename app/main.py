@@ -14,6 +14,7 @@ Commands:
 from __future__ import annotations
 import argparse
 import asyncio
+import io
 import sys
 import os
 import shutil
@@ -1396,6 +1397,7 @@ async def handle_start(args):
                 finally:
                     await restore_spotify()
                 continue
+            await _run_typed_in_terminal(cmd, overlay, tts, reg, router)
 
         if sys.platform in ("win32", "cygwin"):
             hm.stop()
@@ -1518,6 +1520,34 @@ class TypedReplyTTS:
     def interrupt(self):
         if self.inner:
             self.inner.interrupt()
+
+class _StdoutTee(io.StringIO):
+    """Passes everything printed through to the real stdout while keeping a copy."""
+    def __init__(self, real):
+        super().__init__()
+        self.real = real
+
+    def write(self, s):
+        self.real.write(s)
+        return super().write(s)
+
+    def flush(self):
+        self.real.flush()
+
+async def _run_typed_in_terminal(cmd: str, overlay, tts, reg, router) -> None:
+    """Typed text at the kaz-ai> prompt takes the same path as HUD typing. Some handlers print their own
+    "KAZ:" line and others only speak, so the reply is printed here unless the handler already did."""
+    import contextlib
+    tee = _StdoutTee(sys.stdout)
+    typed_tts = TypedReplyTTS(tts if get_config().get("typing.speak_replies", False) else None)
+    try:
+        with contextlib.redirect_stdout(tee):
+            resp = await process_user_command(cmd, overlay, typed_tts, reg, router)
+    except Exception as e:
+        get_logger().exception("Typed command failed")
+        resp = f"Sorry, something went wrong: {e}"
+    if resp and f"KAZ: {resp}" not in tee.getvalue():
+        print(f"KAZ: {resp}")
 
 _text_task: asyncio.Task | None = None
 _remote_server = None

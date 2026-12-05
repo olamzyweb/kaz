@@ -85,5 +85,6 @@ Verified on Windows 10: `tests/test_windows_hotkey.py` 6 passed; a real injected
 
 Still open on Windows:
 - Daemon mode crashes: `app/core/control.py` uses `asyncio.start_unix_server` / `AF_UNIX`, absent on Windows. Needs a localhost transport with a token (security decision pending).
-- The `kaz-ai>` prompt ignores typed text other than `voice`/`exit` (pre-existing on all platforms).
+- Fixed (step 2, uncommitted): the `kaz-ai>` prompt now sends typed text to `process_user_command` via `_run_typed_in_terminal()` (same `TypedReplyTTS` path as HUD typing, honours `typing.speak_replies`), printing the reply once even when a handler already printed it. Verified live: "what is 12 times 7" answered "KAZ: 84"; `tests/test_terminal_typed.py` 3 passed.
+- Only one KAZ instance can hold the hotkey; a second `kaz-ai start` logs err 1409.
 - Runtime data lands in `~/.local/share/kaz-ai`, not `%LOCALAPPDATA%\KAZ AI` as `docs/WINDOWS_PORT.md` says; some module still hard-codes the Linux path.
