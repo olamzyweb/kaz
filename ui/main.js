@@ -11,8 +11,11 @@ const fs = require("fs");
 const path = require("path");
 
 const DEMO = process.argv.includes("--demo");
-const SOCK = process.env.KAZ_UI_SOCK || path.join(process.env.XDG_RUNTIME_DIR || "/tmp", "kaz-ui.sock");
-const AI_SOCK_PATH = process.env.KAZ_AI_SOCK || path.join(process.env.XDG_RUNTIME_DIR || "/tmp", "kaz-ai.sock");
+const IS_WIN = process.platform === "win32";
+// Unix sockets on Linux, named pipes on Windows. Names must match app/core/ipc.py.
+const ipcPath = (name) => IS_WIN ? "\\\\.\\pipe\\" + name : path.join(process.env.XDG_RUNTIME_DIR || "/tmp", name + ".sock");
+const SOCK = process.env.KAZ_UI_SOCK || ipcPath("kaz-ui");
+const AI_SOCK_PATH = process.env.KAZ_AI_SOCK || ipcPath("kaz-ai");
 const WIN_W = 560;
 const WIN_H = 420;   // taller window for the copilot Q and A feed card
 const COMPACT_W = 200;   // compact copilot view: orb only, draggable anywhere
@@ -169,7 +172,7 @@ function emit(evt) {
 }
 
 function startSocket() {
-  try { fs.unlinkSync(SOCK); } catch (_) { /* not there */ }
+  if (!IS_WIN) { try { fs.unlinkSync(SOCK); } catch (_) { /* not there */ } }
   server = net.createServer((conn) => {
     let buf = "";
     conn.setEncoding("utf8");
@@ -185,7 +188,8 @@ function startSocket() {
     });
     conn.on("error", () => {});
   });
-  server.listen(SOCK, () => fs.chmodSync(SOCK, 0o600));
+  server.on("error", (e) => console.error("HUD socket error:", e.code, e.message));
+  server.listen(SOCK, () => { if (!IS_WIN) fs.chmodSync(SOCK, 0o600); });
 }
 
 function runDemo() {
@@ -285,4 +289,4 @@ ipcMain.on("ui:shutdown", () => {
   setTimeout(() => app.quit(), 2500);
 });
 app.on("window-all-closed", () => app.quit());
-app.on("will-quit", () => { try { fs.unlinkSync(SOCK); } catch (_) {} });
+app.on("will-quit", () => { if (!IS_WIN) { try { fs.unlinkSync(SOCK); } catch (_) {} } });

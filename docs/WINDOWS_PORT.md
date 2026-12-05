@@ -207,10 +207,26 @@ hotkey:
 - Only one global hotkey is registered at a time.
 - If the hotkey fails with err=1409, another app or Windows owns it: pick a
   different combination.
-- Daemon mode (`kaz-ai start --daemon`) does not work on Windows yet: its
-  control socket uses `asyncio.start_unix_server`, which Windows Python does
-  not have. Use `kaz-ai start` until that is ported, so the Task Scheduler and
-  NSSM options below are not usable yet.
+- `kaz-ai stop` uses `pkill` and does nothing on Windows. Stop a daemon with
+  the HUD's shutdown button or by ending the process.
+
+## Local IPC (daemon control and HUD)
+
+Linux uses unix sockets; Windows has no `AF_UNIX` in Python, so it uses named
+pipes with the same newline-delimited protocol. Paths come from
+`app/core/ipc.py` and `ipcPath()` in `ui/main.js`:
+
+| Channel | Linux | Windows |
+|---------|-------|---------|
+| CLI / HUD -> daemon (`app/core/control.py`) | `$XDG_RUNTIME_DIR/kaz-ai.sock` | `\\.\pipe\kaz-ai` |
+| daemon -> HUD (`app/ui/bridge.py`) | `$XDG_RUNTIME_DIR/kaz-ui.sock` | `\\.\pipe\kaz-ui` |
+
+- Default named-pipe security gives write access only to your user, SYSTEM
+  and administrators, so other accounts cannot send commands.
+- A pipe has no connect backlog, so clients retry briefly while the server is
+  busy (`open_pipe()` in `app/core/ipc.py`). A missing server fails at once.
+- The HUD does not start on its own yet. Run it with
+  `ui\node_modules\electron\dist\electron.exe ui` (or `npm start` in `ui/`).
 
 ## System Tray / Background Service
 
