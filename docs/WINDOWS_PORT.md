@@ -290,12 +290,33 @@ backend over localhost.
 
 | Area | Limitation |
 |------|------------|
-| **Global hotkey** | No built-in `Super + Space` listener yet. Use an external hotkey tool or run CLI commands manually. |
+| **Media control** | Sends the Windows media keys. There is one play/pause key, so "play" and "pause" both toggle, and the result is not verified (Linux checks MPRIS state). |
+| **Spotify** | Opens the track (or search) URI in the Spotify app. Playback is not confirmed, and the reply says so. |
+| **Meeting recording** | Not ported: uses PulseAudio sources and a systemd transient unit. |
+| **Interview Copilot capture** | Not ported: needs system-audio loopback (WASAPI), which ffmpeg cannot open directly. |
+| **USB device alerts** | Linux only (`lsusb`). |
 | **Screen capture** | Uses `mss` (full-screen capture). No per-app window capture or Wayland-safe portal equivalent. |
-| **Audio** | Uses `pycaw` / Windows Core Audio. PulseAudio/PipeWire-specific features (e.g. monitor source capture for Interview Copilot) may not work without additional Windows audio loopback setup. |
 | **GTK UI** | The GTK4/libadwaita overlay is not used on Windows. Electron HUD is the recommended UI. |
-| **systemd** | Not available. Use Task Scheduler, NSSM, or a startup shortcut instead. |
 | **Tailscale phone remote** | Works on Windows, but you must install Tailscale for Windows separately. |
+
+### Tool ports
+
+These tools have Windows branches, with no new dependencies:
+
+| Tool | Windows implementation |
+|------|------------------------|
+| `set_volume` | `WindowsAdapter.set_volume` via pycaw `EndpointVolume` (set, 5% up/down, mute, unmute) |
+| `media_control` | `WindowsAdapter.media_control` (media keys) |
+| `lock_screen` | `LockWorkStation` |
+| `set_dark_mode` | HKCU `...\Themes\Personalize` (`AppsUseLightTheme`, `SystemUsesLightTheme`) plus an `ImmersiveColorSet` broadcast |
+| `system_status` | `GlobalMemoryStatusEx`, `GetTickCount64`, `GetSystemPowerStatus`, `netsh wlan show interfaces` |
+| system monitor | battery as above, Windows Network List Manager for online/offline, `GetLastInputInfo` for idle time |
+| `open_file` | `os.startfile` |
+| sounds, reminder and calendar chimes | `winsound` with KAZ's generated WAV effects |
+| desktop toasts | `WindowsAdapter.notify` (win10toast), only when `notifications.desktop_toasts` is true |
+| `dictate_and_type` | pastes with Ctrl+V |
+| `open_application` / `close_application` | `app/desktop/windows_apps.py`: Start Menu shortcuts (exact, prefix, then whole-word match; maintenance shortcuts such as "reset" or "uninstall" never match), PATH, then App Paths. "files" opens Explorer and "terminal" opens Windows Terminal or PowerShell. Closing asks the app to close (`taskkill` without `/F`) and never targets Explorer. |
+| `play_spotify` | `spotify:` URI via `os.startfile` |
 
 ## Testing
 

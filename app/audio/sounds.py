@@ -6,6 +6,7 @@ import struct
 import math
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Optional
 
@@ -53,6 +54,18 @@ def _ensure_sounds_exist():
 
 _ensure_sounds_exist()
 
+def play_wav_windows(name: str) -> bool:
+    """Play one of the generated effects with the stdlib winsound, without blocking (Windows has no paplay)."""
+    import winsound
+    path = SOUNDS_DIR / (name if name.endswith(".wav") else f"{name}.wav")
+    if not path.exists():
+        return False
+    try:
+        winsound.PlaySound(str(path), winsound.SND_FILENAME | winsound.SND_ASYNC)
+        return True
+    except RuntimeError:
+        return False
+
 async def play_sound(name: str):
     """Play a sound effect non-blockingly."""
     # The Electron HUD plays its own synthesised effects when it's running.
@@ -65,6 +78,9 @@ async def play_sound(name: str):
     if not path.exists():
         _ensure_sounds_exist()
     if not path.exists():
+        return
+    if sys.platform == "win32":
+        play_wav_windows(filename)
         return
 
     player = shutil.which("paplay") or shutil.which("pw-play") or shutil.which("aplay")
