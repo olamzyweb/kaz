@@ -138,20 +138,66 @@ CLI commands available:
 
 ## Global Hotkeys on Windows
 
-Linux uses GNOME GlobalShortcuts / XDG Portal for `Super + Space`. On Windows
-there is no direct equivalent managed by KAZ yet. Options:
+KAZ AI now includes a native Windows global hotkey listener using
+[Win32 `RegisterHotKey`](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-registerhotkey)
+(`app/desktop/windows_hotkey.py`). No external tools like AutoHotkey are needed.
 
-1. **Register a Windows global hotkey manually** using a tool like
-   AutoHotkey, PowerToys, or a small Win32 helper that calls
-   `kaz-ai toggle` when a key combination is pressed.
-2. **Use the CLI directly** — run `kaz-ai toggle` from a terminal or
-   script bound to a shortcut.
+### Default hotkey
 
-The `WindowsAdapter` reports `hotkey_portal` capability based on whether
-`pywin32` is installed, but a full global hotkey listener with a message
-loop still needs to be wired into `app/main.py` or `app/desktop/hotkey.py`
-for Windows.
+| Hotkey | Action |
+|--------|--------|
+| `Win + Space` | Toggle KAZ AI voice listen/respond cycle |
+
+### How it works
+
+- `WindowsHotkeyManager` creates a message-only window and registers the
+  hotkey via `RegisterHotKey`. A background thread runs the Win32 message
+  loop (`GetMessage`/`DispatchMessage`).
+- When `Win + Space` is pressed, the listener calls
+  `_toggle_session()` on the running daemon via
+  `asyncio.run_coroutine_threadsafe` — the same code path used by `kaz-ai
+  toggle` on Linux.
+- On daemon shutdown, the listener is stopped and the hotkey is
+  unregistered.
+
+### Dependencies
+
+The listener requires `pywin32` (already listed as a Windows-specific
+dependency):
+
+```bash
+pip install pywin32
 ```
+
+### Testing
+
+```bash
+# Verify the listener starts and stops without error
+kaz-ai test-hotkey
+
+# Expected output:
+# Hotkey Win+Space: OK — Win32 global hotkey listener verified
+```
+
+### Binding a different key
+
+The hotkey key string is read from `config.yaml` under `hotkey` (default:
+`Win+Space`). Supported modifier names: `win`, `shift`, `ctrl`, `alt`.
+Supported key: `space`. Example `~/.config/kaz-ai/config.yaml`:
+
+```yaml
+hotkey: "Win+Space"
+```
+
+### Limitations
+
+- Only one global hotkey is registered at a time.
+- `Win + Space` may conflict with existing Windows shortcuts (e.g. some IME
+  input language switchers). If the hotkey fails to register, change it in
+  `config.yaml`.
+- The listener runs only while the KAZ daemon is active. It is not a
+  system-wide service — use Task Scheduler or NSSM (see below) to run KAZ
+  in the background.
 
 ## System Tray / Background Service
 
