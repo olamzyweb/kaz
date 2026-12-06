@@ -14,7 +14,7 @@ const DEMO = process.argv.includes("--demo");
 const IS_WIN = process.platform === "win32";
 // Unix sockets on Linux, named pipes on Windows. Names must match app/core/ipc.py.
 const ipcPath = (name) => IS_WIN ? "\\\\.\\pipe\\" + name : path.join(process.env.XDG_RUNTIME_DIR || "/tmp", name + ".sock");
-const NOT_RUNNING = "KAZ isn't running. " + (IS_WIN ? "Run kaz-ai start to start it." : "Press Super+Space to start it.");
+const NOT_RUNNING = "KAZ isn't running. " + (IS_WIN ? "Run kaz-ai start --daemon to start it." : "Press Super+Space to start it.");
 const SOCK = process.env.KAZ_UI_SOCK || ipcPath("kaz-ui");
 const AI_SOCK_PATH = process.env.KAZ_AI_SOCK || ipcPath("kaz-ai");
 const WIN_W = 560;
@@ -53,6 +53,7 @@ let tray = null;
 let server = null;
 let copilotCompact = false;    // copilot compact view: orb only
 let copilotOnTop = true;       // copilot always-on-top request
+let placedOn = null;           // id of the display the pill sits on
 
 function loadIcons() {
   const set = require("@iconify-json/solar/icons.json");
@@ -66,11 +67,19 @@ function loadIcons() {
   return out;
 }
 
+// Windows: the pill sits on the screen the mouse is on. Linux keeps the primary display (Wayland apps can't read the
+// pointer position reliably).
+function targetDisplay() {
+  return IS_WIN ? screen.getDisplayNearestPoint(screen.getCursorScreenPoint()) : screen.getPrimaryDisplay();
+}
+
 function placeWindow() {
   if (!win) return;
   const w = copilotCompact ? COMPACT_W : WIN_W;
   const h = copilotCompact ? COMPACT_H : WIN_H;
-  const { workArea, bounds } = screen.getPrimaryDisplay();
+  const display = targetDisplay();
+  const { workArea, bounds } = display;
+  placedOn = display.id;
   const x = Math.round(bounds.x + (bounds.width - w) / 2);
   win.setBounds({ x, y: workArea.y + TOP_GAP, width: w, height: h });
 }
@@ -135,6 +144,8 @@ function createWindow() {
     if (DEMO) runDemo();
   });
   screen.on("display-metrics-changed", placeWindow);
+  // Follow the mouse to another screen; the compact copilot view stays where it was dragged.
+  if (IS_WIN) setInterval(() => { if (!copilotCompact && targetDisplay().id !== placedOn) placeWindow(); }, 700);
 }
 
 function applyAlwaysOnTop(on) {

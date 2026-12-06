@@ -294,6 +294,9 @@ pnpm start
 You need Node.js and pnpm installed. The HUD communicates with the Python
 backend over localhost.
 
+With more than one screen, the pill moves to the top of whichever screen the mouse is on (checked every
+0.7 s). The compact Interview Copilot view stays where you drag it. Linux keeps the pill on the primary display.
+
 ## Known Limitations on Windows
 
 | Area | Limitation |
