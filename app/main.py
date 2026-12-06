@@ -1847,21 +1847,21 @@ def _main_impl():
         from app.core.control import send_command
         reply = send_command("copilot-toggle", timeout=5.0)
         if reply is None:
-            print("KAZ isn't running. " + ("Run kaz-ai start to start it." if sys.platform == "win32" else "Press Super+Space once to start it."))
+            print("KAZ isn't running. " + ("Run kaz-ai start --daemon to start it." if sys.platform == "win32" else "Press Super+Space once to start it."))
         else:
             print(reply)
     elif args.cmd == "voice-note":
         from app.core.control import send_command
         reply = send_command("voice-note", timeout=5.0)
         if reply is None:
-            print("KAZ isn't running. " + ("Run kaz-ai start to start it." if sys.platform == "win32" else "Press Super+Space once to start it."))
+            print("KAZ isn't running. " + ("Run kaz-ai start --daemon to start it." if sys.platform == "win32" else "Press Super+Space once to start it."))
         else:
             print("Listening for your voice note...")
     elif args.cmd == "ask":
         from app.core.control import send_command
         reply = send_command("ask", timeout=6.0)
         if reply is None:
-            print("KAZ isn't running. " + ("Run kaz-ai start to start it." if sys.platform == "win32" else "Press Super+Space once to start it."))
+            print("KAZ isn't running. " + ("Run kaz-ai start --daemon to start it." if sys.platform == "win32" else "Press Super+Space once to start it."))
         elif reply == "empty":
             print("Nothing highlighted.")
     elif args.cmd == "remote" and args.code:
@@ -1874,7 +1874,7 @@ def _main_impl():
         from app.core.control import send_command
         reply = send_command("type")
         if reply is None:
-            print("KAZ isn't running. " + ("Run kaz-ai start to start it." if sys.platform == "win32" else "Press Super+Space once to start it."))
+            print("KAZ isn't running. " + ("Run kaz-ai start --daemon to start it." if sys.platform == "win32" else "Press Super+Space once to start it."))
         elif reply == "no-hud":
             print("The KAZ island isn't running (standby?). Press Super+Space to wake KAZ.")
     elif args.cmd == "hide":

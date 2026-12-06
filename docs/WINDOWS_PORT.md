@@ -346,7 +346,7 @@ nothing plays, so silence is filled with zeros.
 
 ### Phone remote
 
-The phone web app (`app/remote/`) starts with KAZ on `127.0.0.1:8765`, same as Linux.
+The phone web app (`app/remote/`) starts with the daemon (`kaz-ai start --daemon`, not plain `kaz-ai start`, which is terminal mode) on `127.0.0.1:8765`, same as Linux.
 
 1. Install Tailscale for Windows and sign in; install Tailscale on the phone with the same account.
 2. In a terminal opened as administrator: `tailscale serve --bg --https=443 localhost:8765`.
