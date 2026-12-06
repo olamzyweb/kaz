@@ -53,9 +53,17 @@ def test_control_returns_none_without_daemon(monkeypatch):
 # server is not a faithful stand-in: it drops clients that write and close before it accepts them.
 _NODE_HUD = r"""
 const net = require("net");
-const s = net.createServer((c) => { c.setEncoding("utf8"); c.on("data", (d) => process.stdout.write(d)); c.on("error", () => {}); });
+// Exit once the expected number of lines has arrived (a fixed lifetime dropped late messages on a busy CPU),
+// with a safety cap so a lost message fails the test instead of hanging it.
+const want = Number(process.argv[2]);
+let got = 0;
+const s = net.createServer((c) => {
+  c.setEncoding("utf8");
+  c.on("data", (d) => { process.stdout.write(d); got += d.split("\n").length - 1; if (got >= want) process.stdout.write("", () => process.exit(0)); });
+  c.on("error", () => {});
+});
 s.listen(process.argv[1], () => console.error("READY"));
-setTimeout(() => process.exit(0), Number(process.argv[2]));
+setTimeout(() => process.exit(0), 30000);
 """
 
 
@@ -66,7 +74,11 @@ def test_bridge_burst_reaches_node_hud(monkeypatch):
     name = _pipe()
     monkeypatch.setattr(bridge, "SOCK_PATH", name)
     monkeypatch.setattr(bridge, "_level_pipe", None)
-    hud = subprocess.Popen(["node", "-e", _NODE_HUD, name, "4000"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    # The test checks that busy-pipe retries deliver every message, not the 0.2 s budget the live HUD gets:
+    # on a loaded CPU a send can need longer than that to find a free pipe instance.
+    real_open = bridge.open_pipe
+    monkeypatch.setattr(bridge, "open_pipe", lambda path, mode, timeout: real_open(path, mode, max(timeout, 5.0)))
+    hud = subprocess.Popen(["node", "-e", _NODE_HUD, name, "52"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     try:
         assert hud.stderr.readline().strip() == "READY"
         # A burst of one-shot sends outruns the HUD's waiting pipe instances; all must still land.
@@ -74,7 +86,7 @@ def test_bridge_burst_reaches_node_hud(monkeypatch):
         assert bridge.send_level(0.5) and bridge.send_level(0.25)  # second one reuses the open pipe
         bridge._level_pipe.close()
         bridge._level_pipe = None
-        out, _ = hud.communicate(timeout=10)
+        out, _ = hud.communicate(timeout=40)
     finally:
         hud.kill()
     lines = [json.loads(x) for x in out.splitlines()]

@@ -4,9 +4,24 @@ import asyncio
 import shutil
 import subprocess
 import sys
+import time
 
 IS_WINDOWS = sys.platform == "win32"
-_VK_CONTROL, _VK_C, _KEYUP = 0x11, 0x43, 0x0002
+_VK_CONTROL, _VK_C, _VK_V, _KEYUP = 0x11, 0x43, 0x56, 0x0002
+own_change_until = 0.0   # clipboard changes before this monotonic time are KAZ's own (app/desktop/clipboard_watch.py skips them)
+
+def _mark_own_change(seconds: float = 1.5) -> None:
+    global own_change_until
+    own_change_until = time.monotonic() + seconds
+
+def paste_keystroke() -> bool:
+    """Press Ctrl+V in the focused app (Windows). False elsewhere: the caller tells the user to paste."""
+    if not IS_WINDOWS:
+        return False
+    import ctypes
+    for vk, flags in ((_VK_CONTROL, 0), (_VK_V, 0), (_VK_V, _KEYUP), (_VK_CONTROL, _KEYUP)):
+        ctypes.windll.user32.keybd_event(vk, 0, flags, 0)
+    return True
 
 def _windows():
     from app.platform import get_platform_adapter
@@ -18,6 +33,7 @@ async def copy_selection_windows() -> str:
     still works and an empty selection never returns stale clipboard content."""
     import ctypes
     user32 = ctypes.windll.user32
+    _mark_own_change()   # the Ctrl+C below and the restore are not the user's copies
     before = get_clipboard()
     seq = user32.GetClipboardSequenceNumber()
     for vk, flags in ((_VK_CONTROL, 0), (_VK_C, 0), (_VK_C, _KEYUP), (_VK_CONTROL, _KEYUP)):
@@ -51,6 +67,7 @@ def get_clipboard() -> str:
 
 def set_clipboard(text: str) -> bool:
     if IS_WINDOWS:
+        _mark_own_change()
         return _windows().set_clipboard(text)
     if shutil.which("wl-copy"):
         try:

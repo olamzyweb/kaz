@@ -9,6 +9,8 @@ The platform abstraction layer (`app/platform/`) now includes a `WindowsAdapter`
 that implements the `PlatformAdapter` interface using Win32 APIs. The Linux /
 Fedora / GNOME / Wayland adapter is unchanged.
 
+Windows port by Olanrewaju Olamide. Built on top of it: [Clipboard History](CLIPBOARD_HISTORY.md) and [Data Guard](DATA_GUARD.md).
+
 ## Prerequisites on Windows
 
 Install these before running KAZ AI:
@@ -49,6 +51,13 @@ pip install pywin32 pycaw mss win10toast PyAudioWPatch
 | `mss` | Screenshots (`take_screenshot`, Interview Copilot Screen Assist) |
 | `win10toast` | Windows Toast notifications |
 | `PyAudioWPatch` | Computer-audio capture (WASAPI loopback) for meeting recording and the Interview Copilot |
+
+Offline speech recognition: Groq is the primary STT; when it is down or `speech.stt.provider: local`, KAZ falls back
+to `faster-whisper` from the `stt` extra (`pip install faster-whisper "av<19"` is enough; `openai-whisper` is not
+needed). PyAV 19 removed the `metadata_errors` argument faster-whisper 1.2.1 passes, so every transcription failed
+with `open() got an unexpected keyword argument 'metadata_errors'` until `av` was pinned below 19. The first use
+downloads the `base.en` model (about 140 MB) into the Hugging Face cache. On the test laptop: about 10 s for the first
+command (model load), about 4 s after that.
 
 ## Configuration Paths
 
@@ -287,6 +296,9 @@ pnpm start
 You need Node.js and pnpm installed. The HUD communicates with the Python
 backend over localhost.
 
+With more than one screen, the pill moves to the top of whichever screen the mouse is on (checked every
+0.7 s). The compact Interview Copilot view stays where you drag it. Linux keeps the pill on the primary display.
+
 ## Known Limitations on Windows
 
 | Area | Limitation |
@@ -308,6 +320,8 @@ These tools have Windows branches, with no new dependencies:
 |------|------------------------|
 | `set_volume` | `WindowsAdapter.set_volume` via pycaw `EndpointVolume` (set, 5% up/down, mute, unmute) |
 | `media_control` | `WindowsAdapter.media_control` (media keys) |
+| `clipboard_history` | Windows only. `app/desktop/clipboard_watch.py` polls the clipboard sequence number (0.5 s) and stores copied text in SQLite (`app/memory/clipboard_history.py`; 200 items, 7 days, `clipboard_history:` in config). Skips copies marked private (`ExcludeClipboardContentFromMonitorProcessing`, `Clipboard Viewer Ignore`, `CanIncludeInClipboardHistory` = 0, as password managers set), non-text copies and KAZ's own clipboard writes. Voice and typed requests are matched in `process_user_command` so copied text is shown on screen and never sent to a cloud model. See [CLIPBOARD_HISTORY.md](CLIPBOARD_HISTORY.md) |
+| `data_usage` | Windows only. `app/desktop/data_usage.py` reads Windows' per-network, per-app data records (WinRT `NetworkInformation` through PowerShell, no admin). Plans per network in SQLite (`app/memory/data_plans.py`), watcher alerts at 80%/100% and on heavy apps (`data_guard:` in config). See [DATA_GUARD.md](DATA_GUARD.md) |
 | `lock_screen` | `LockWorkStation` |
 | `set_dark_mode` | HKCU `...\Themes\Personalize` (`AppsUseLightTheme`, `SystemUsesLightTheme`) plus an `ImmersiveColorSet` broadcast |
 | `system_status` | `GlobalMemoryStatusEx`, `GetTickCount64`, `GetSystemPowerStatus`, `netsh wlan show interfaces` |
@@ -346,7 +360,7 @@ nothing plays, so silence is filled with zeros.
 
 ### Phone remote
 
-The phone web app (`app/remote/`) starts with KAZ on `127.0.0.1:8765`, same as Linux.
+The phone web app (`app/remote/`) starts with the daemon (`kaz-ai start --daemon`, not plain `kaz-ai start`, which is terminal mode) on `127.0.0.1:8765`, same as Linux.
 
 1. Install Tailscale for Windows and sign in; install Tailscale on the phone with the same account.
 2. In a terminal opened as administrator: `tailscale serve --bg --https=443 localhost:8765`.

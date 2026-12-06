@@ -24,7 +24,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-stt = ["faster-whisper", "openai-whisper", "sounddevice"]
+stt = ["faster-whisper", "av<19", "openai-whisper", "sounddevice"]  # av 19 dropped the metadata_errors arg faster-whisper 1.2.1 passes
 tts = ["piper-tts"]
 vision = ["pillow", "rapidocr-onnxruntime", "beautifulsoup4"]
 remote = ["pywebpush", "cryptography"]
