@@ -304,7 +304,7 @@ def _ensure_tools_registered(reg):
     from app.tools.filesystem import ListFilesArgs, SearchFilesArgs, OpenFileArgs, CreateFileArgs, DeleteFileArgs, list_files, search_files, open_file, create_file, delete_file
     from app.tools.media import SetVolumeArgs, MediaControlArgs, set_volume, media_control
     from app.tools.screen import ScreenshotArgs, take_screenshot_tool
-    from app.tools.clipboard import EmptyArgs, SetClipboardArgs, get_clipboard_tool, set_clipboard_tool, get_selected_text_tool
+    from app.tools.clipboard import EmptyArgs, SetClipboardArgs, ClipboardHistoryArgs, get_clipboard_tool, set_clipboard_tool, get_selected_text_tool, clipboard_history_tool
     from app.tools.tasks import CreateReminderArgs, ListRemindersArgs, CompleteReminderArgs, create_reminder, list_reminders, complete_reminder
     from app.tools.email import SendEmailArgs, send_email
     from app.core.permissions import PermissionLevel
@@ -363,6 +363,7 @@ def _ensure_tools_registered(reg):
         ("get_clipboard", "Read clipboard", EmptyArgs, get_clipboard_tool, PermissionLevel.SAFE),
         ("set_clipboard", "Write clipboard", SetClipboardArgs, set_clipboard_tool, PermissionLevel.SAFE),
         ("get_selected_text", "Get selected text", EmptyArgs, get_selected_text_tool, PermissionLevel.SAFE),
+        ("clipboard_history", "Text the user copied earlier: list, search, copy back or paste an item (1 = latest), clear, pause or resume the history", ClipboardHistoryArgs, clipboard_history_tool, PermissionLevel.SAFE),
         ("create_reminder", "Create reminder/task", CreateReminderArgs, create_reminder, PermissionLevel.SAFE),
         ("list_reminders", "List reminders", ListRemindersArgs, list_reminders, PermissionLevel.SAFE),
         ("complete_reminder", "Complete reminder", CompleteReminderArgs, complete_reminder, PermissionLevel.SAFE),
@@ -699,6 +700,27 @@ async def process_user_command(cmd: str, overlay, tts, reg, router) -> str:
         overlay.update("Speaking", msg[:120])
         await tts.speak_sentences(msg)
         return msg
+
+    # Clipboard history, before the media shortcut below (which reacts to "pause"/"previous"). Handled here so the
+    # copied text is shown on screen and never sent to a cloud model: only the first, text-free line is spoken and kept.
+    if get_config().get("clipboard_history.enabled", True):
+        from app.tools.clipboard import parse_history_command
+        clip_args = parse_history_command(low)
+        if clip_args:
+            res = await reg.call("clipboard_history", clip_args)
+            msg = res.get("result", res.get("error", "I couldn't do that."))
+            short = msg.split("\n", 1)[0]
+            print(f"KAZ: {msg}")
+            _conversation_history.append({"role": "assistant", "content": short})
+            from app.ui.overlay import silent_reply
+            if isinstance(tts, TypedReplyTTS) or silent_reply.get():   # typed or phone: the reply is read on a screen
+                await tts.speak(msg)
+            else:
+                from app.ui.bridge import send_reply
+                send_reply(msg)
+                overlay.update("Speaking", short)
+                await tts.speak(short)
+            return msg
 
     # Cancel timers/alarms must be checked before the media shortcut below, which also reacts to "stop".
     if re.search(r"\b(stop|cancel|clear|delete|remove|turn off|dismiss|kill)\b.*\b(alarms?|timers?)\b", low):
@@ -1227,6 +1249,10 @@ async def handle_start(args):
         asyncio.create_task(schedule_watcher_alerts())
         from app.tools.proactive import watch_proactive_pa
         asyncio.create_task(watch_proactive_pa(tts=ctx.tts, overlay=ctx.overlay, is_quiet=is_quiet))
+        if cfg.get("clipboard_history.enabled", True):
+            from app.desktop.clipboard_watch import watch_clipboard
+            from app.tools.clipboard import history_store
+            asyncio.create_task(watch_clipboard(history_store()))
 
         wake_listener = None
         if cfg.get("wake_word.enabled", False):

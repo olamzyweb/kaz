@@ -318,6 +318,7 @@ These tools have Windows branches, with no new dependencies:
 |------|------------------------|
 | `set_volume` | `WindowsAdapter.set_volume` via pycaw `EndpointVolume` (set, 5% up/down, mute, unmute) |
 | `media_control` | `WindowsAdapter.media_control` (media keys) |
+| `clipboard_history` | Windows only. `app/desktop/clipboard_watch.py` polls the clipboard sequence number (0.5 s) and stores copied text in SQLite (`app/memory/clipboard_history.py`; 200 items, 7 days, `clipboard_history:` in config). Skips copies marked private (`ExcludeClipboardContentFromMonitorProcessing`, `Clipboard Viewer Ignore`, `CanIncludeInClipboardHistory` = 0, as password managers set), non-text copies and KAZ's own clipboard writes. Voice and typed requests are matched in `process_user_command` so copied text is shown on screen and never sent to a cloud model |
 | `lock_screen` | `LockWorkStation` |
 | `set_dark_mode` | HKCU `...\Themes\Personalize` (`AppsUseLightTheme`, `SystemUsesLightTheme`) plus an `ImmersiveColorSet` broadcast |
 | `system_status` | `GlobalMemoryStatusEx`, `GetTickCount64`, `GetSystemPowerStatus`, `netsh wlan show interfaces` |

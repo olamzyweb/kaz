@@ -123,6 +123,11 @@ typing:
 notifications:
   desktop_toasts: false   # true = also send GNOME toast notifications (old behaviour)
 
+clipboard_history:   # "what did I copy earlier": copied text kept on this PC only (Windows); private copies such as passwords are skipped
+  enabled: true
+  max_items: 200
+  max_days: 7
+
 privacy:
   store_screenshots: false
   cloud_ai: true   # text prompts go to OpenRouter; screenshots only if ai.vision_provider is "auto" or "openrouter"
