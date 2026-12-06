@@ -125,3 +125,50 @@ def test_ducking_uses_spotify_not_the_system_volume(monkeypatch):
     assert ducking.get_spotify_track_title() == "Free Mind"
     ducking.set_spotify_volume(0.15)
     assert set_calls == [15]
+
+
+def test_each_chat_screenshot_opens_its_own_full_image(monkeypatch, tmp_path):
+    """Thumbnails carry an id; the phone fetches that exact file to share or save. Unknown ids and missing
+    tokens get nothing, and only screenshots handed to the phone can be fetched."""
+    import aiohttp
+    from PIL import Image
+    from app.core import config as config_mod
+    from app.desktop import screenshot
+    from app.remote import server
+    from app.remote.server import RemoteServer, get_token
+    monkeypatch.setattr(server, "TOKEN_FILE", tmp_path / "remote_token")
+    monkeypatch.setattr(config_mod, "get_config", lambda: Config({}))
+    shots = tmp_path / "Screenshots"
+    shots.mkdir()
+    monkeypatch.setattr(screenshot, "SCREENSHOT_DIR", shots)
+    names = iter(["first.png", "second.png"])
+
+    async def run(text, tts):
+        name = next(names)
+        Image.new("RGB", (40, 30), "red" if name == "first.png" else "blue").save(shots / name)
+        return "Screenshot saved."
+
+    async def main():
+        s = RemoteServer(run, lambda: False, port=8798)
+        await s.start()
+        auth = {"Authorization": f"Bearer {get_token()}"}
+        base = "http://127.0.0.1:8798"
+        try:
+            async with aiohttp.ClientSession() as c:
+                first = (await (await c.post(base + "/api/text", json={"text": "take a screenshot"}, headers=auth)).json())["screenshot"]
+                second = (await (await c.post(base + "/api/text", json={"text": "take a screenshot"}, headers=auth)).json())["screenshot"]
+                r1 = await c.get(base + "/api/screenshot/" + first["id"], headers=auth)
+                body1 = await r1.read()
+                r2 = await c.get(base + "/api/screenshot/" + second["id"], headers=auth)
+                no_token = (await c.get(base + "/api/screenshot/" + first["id"])).status
+                unknown = (await c.get(base + "/api/screenshot/first.png", headers=auth)).status
+                latest = await (await c.get(base + "/api/screenshot/latest", headers=auth)).read()
+                return first, second, r1, body1, await r2.read(), no_token, unknown, latest
+        finally:
+            await s.stop()
+
+    first, second, r1, body1, body2, no_token, unknown, latest = asyncio.run(main())
+    assert first["name"] == "first.png" and second["name"] == "second.png" and first["id"] != second["id"]
+    assert body1 == (shots / "first.png").read_bytes() and body2 == (shots / "second.png").read_bytes()
+    assert 'filename="first.png"' in r1.headers["Content-Disposition"]
+    assert no_token == 401 and unknown == 404 and latest == body2

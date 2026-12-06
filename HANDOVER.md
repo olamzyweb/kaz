@@ -120,3 +120,8 @@ Still open on Windows:
 - KAZ never toggles metered (needs admin), it only reports it.
 - Verified: `tests/test_data_guard.py` 30 passed; full suite 415 passed. Live on this PC with a throwaway DB: real totals and per-app figures, metered status, plan maths and alerts.
 - Docs: `docs/DATA_GUARD.md` (credited to Olanrewaju Olamide), README bullet, `docs/WINDOWS_PORT.md` credit line and tool table row.
+
+## 15. Phone remote: share and save screenshots (2026-12-06, staging, uncommitted)
+- Tapping a screenshot thumbnail in the phone chat opens the full image with Share (Web Share API with the PNG file; the button hides where the browser can't share files) and Save (download). Each thumbnail now opens its own screenshot: before, every thumbnail opened the latest one.
+- Server (`app/remote/server.py`): each screenshot sent to the phone gets a random id (`secrets.token_urlsafe`), served at `GET /api/screenshot/{id}` with the token; only the last 30 ids are kept, unknown ids get 404, so no other file can be requested. `/api/screenshot/latest` kept for pages cached before the update.
+- Verified: `tests/test_windows_remote.py::test_each_chat_screenshot_opens_its_own_full_image`; headless Chrome against a throwaway server (temp token and screenshot folder): first thumbnail opened screenshot 1 at full size (1600 px), Save downloaded "Screenshot 1.png", the second thumbnail downloaded "Screenshot 2.png", screenshot of the viewer checked. Not verified on a real phone: the share sheet itself (headless Chrome reports file sharing as available but can't open a sheet) and iOS download behaviour.
