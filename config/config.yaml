@@ -67,15 +67,12 @@ ai:
       - "groq:openai/gpt-oss-20b"
       - "groq:openai/gpt-oss-120b"
       - "gemini:gemini-3.5-flash-lite"
-      - "openrouter:apodex/apodex-1.1-mini:free"
-    general:                      # longer / thoughtful requests: OpenRouter first, then the others
-      - "openrouter:apodex/apodex-1.1-mini:free"
+    general:                      # longer / thoughtful requests
       - "groq:openai/gpt-oss-120b"
       - "gemini:gemini-3.5-flash-lite"
     research:                     # answering from web results: Gemini first
       - "gemini:gemini-3.5-flash-lite"
       - "groq:openai/gpt-oss-120b"
-      - "openrouter:apodex/apodex-1.1-mini:free"
     vision:                       # reading screenshots and images: Gemini
       - "gemini:gemini-3.5-flash-lite"
       - "openrouter:google/gemma-4-31b-it:free"
@@ -125,6 +122,11 @@ typing:
 
 notifications:
   desktop_toasts: false   # true = also send GNOME toast notifications (old behaviour)
+
+clipboard_history:   # "what did I copy earlier": copied text kept on this PC only (Windows); private copies such as passwords are skipped
+  enabled: true
+  max_items: 200
+  max_days: 7
 
 privacy:
   store_screenshots: false

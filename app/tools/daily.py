@@ -162,7 +162,7 @@ def _greeting() -> str:
 async def daily_briefing(_args: BriefingArgs):
     from app.desktop.system_monitor import get_battery_info
     now = datetime.datetime.now()
-    parts = [f"{_greeting()}, Boss. It's {now.strftime('%A, %B')} {now.day}, {now.strftime('%-I:%M %p')}."]
+    parts = [f"{_greeting()}, Boss. It's {now.strftime('%A, %B')} {now.day}, {now.hour % 12 or 12}:{now.strftime('%M %p')}."]
 
     try:
         from app.tools.weather import get_weather_tool, WeatherArgs
