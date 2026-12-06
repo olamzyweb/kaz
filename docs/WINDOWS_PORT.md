@@ -50,6 +50,13 @@ pip install pywin32 pycaw mss win10toast PyAudioWPatch
 | `win10toast` | Windows Toast notifications |
 | `PyAudioWPatch` | Computer-audio capture (WASAPI loopback) for meeting recording and the Interview Copilot |
 
+Offline speech recognition: Groq is the primary STT; when it is down or `speech.stt.provider: local`, KAZ falls back
+to `faster-whisper` from the `stt` extra (`pip install faster-whisper "av<19"` is enough; `openai-whisper` is not
+needed). PyAV 19 removed the `metadata_errors` argument faster-whisper 1.2.1 passes, so every transcription failed
+with `open() got an unexpected keyword argument 'metadata_errors'` until `av` was pinned below 19. The first use
+downloads the `base.en` model (about 140 MB) into the Hugging Face cache. On the test laptop: about 10 s for the first
+command (model load), about 4 s after that.
+
 ## Configuration Paths
 
 The user config file uses the Windows-standard folder. Runtime data does not
