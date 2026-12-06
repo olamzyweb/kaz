@@ -20,6 +20,8 @@ Currently built and tested for **Fedora Linux (GNOME + Wayland)**, with a modula
 - **Deadline Watcher** (`app/watcher/`): A config-driven list of domains, subscriptions, grants, hackathons and exams. The morning briefing flags what is overdue or due soon, and a daily HUD alert fires at the briefing time. Add your real items in `~/.config/kaz-ai/config.yaml`.
 - **Meeting Notes** (`app/meetings/`): Say "summarise the meeting" after a recording to transcribe it and extract decisions, action items with owners, and open questions, saved as markdown and stored in memory.
 - **Voice Notes to Tasks** (`app/voicenotes/`): Say "take a voice note" or press `Super+N` to record a short note, transcribe it, and create a task, with a due date when one was stated.
+- **Clipboard History** (Windows): Ask for text you copied earlier: *"what did I copy earlier"*, *"copy the link I copied before"*, *"paste the email I copied"*, search, clear or pause. Text only, kept on the PC; copies password managers mark private are skipped, and copied text is never sent to a cloud model. See [docs/CLIPBOARD_HISTORY.md](docs/CLIPBOARD_HISTORY.md).
+- **Data Guard** (Windows): *"how much data have I used today"*, *"what's using my data"*, *"set my data plan to 10 GB, renews on the 5th"*, *"how much data do I have left"*. Usage per network and per app from Windows' own records, a plan per network, and alerts at 80% and 100% and when one app burns through data on a metered connection. See [docs/DATA_GUARD.md](docs/DATA_GUARD.md).
 - **Messaging & Email**: Pre-filled Gmail drafts and email sending (confirmation-gated), plus WhatsApp messaging and call initiation with contact disambiguation and confirmation.
 - **Spotify Integration**: Search and play songs, artists, albums, or playlists on Spotify.
 - **Electron HUD & System Monitor**: Floating status pill (`ui/`) plus proactive alerts for battery level, charger state, Wi-Fi, USB devices, and posture break reminders.
@@ -262,6 +264,7 @@ It listens on `127.0.0.1:8765` only and uses **Tailscale Serve** for private HTT
 - *"What's on my calendar today?"*
 - *"What is the weather today?"*
 - *"Convert 100 USD to EUR"*
+- *"What did I copy earlier?"* / *"Copy the link I copied before"* (Windows)
 - *"Remember that I prefer dark mode and concise answers"*
 - *"Shut down KAZ"* (enters standby until you press `Super+Space`)
 

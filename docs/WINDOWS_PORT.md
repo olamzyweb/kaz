@@ -9,6 +9,8 @@ The platform abstraction layer (`app/platform/`) now includes a `WindowsAdapter`
 that implements the `PlatformAdapter` interface using Win32 APIs. The Linux /
 Fedora / GNOME / Wayland adapter is unchanged.
 
+Windows port by Olanrewaju Olamide. Built on top of it: [Clipboard History](CLIPBOARD_HISTORY.md) and [Data Guard](DATA_GUARD.md).
+
 ## Prerequisites on Windows
 
 Install these before running KAZ AI:
@@ -318,7 +320,8 @@ These tools have Windows branches, with no new dependencies:
 |------|------------------------|
 | `set_volume` | `WindowsAdapter.set_volume` via pycaw `EndpointVolume` (set, 5% up/down, mute, unmute) |
 | `media_control` | `WindowsAdapter.media_control` (media keys) |
-| `clipboard_history` | Windows only. `app/desktop/clipboard_watch.py` polls the clipboard sequence number (0.5 s) and stores copied text in SQLite (`app/memory/clipboard_history.py`; 200 items, 7 days, `clipboard_history:` in config). Skips copies marked private (`ExcludeClipboardContentFromMonitorProcessing`, `Clipboard Viewer Ignore`, `CanIncludeInClipboardHistory` = 0, as password managers set), non-text copies and KAZ's own clipboard writes. Voice and typed requests are matched in `process_user_command` so copied text is shown on screen and never sent to a cloud model |
+| `clipboard_history` | Windows only. `app/desktop/clipboard_watch.py` polls the clipboard sequence number (0.5 s) and stores copied text in SQLite (`app/memory/clipboard_history.py`; 200 items, 7 days, `clipboard_history:` in config). Skips copies marked private (`ExcludeClipboardContentFromMonitorProcessing`, `Clipboard Viewer Ignore`, `CanIncludeInClipboardHistory` = 0, as password managers set), non-text copies and KAZ's own clipboard writes. Voice and typed requests are matched in `process_user_command` so copied text is shown on screen and never sent to a cloud model. See [CLIPBOARD_HISTORY.md](CLIPBOARD_HISTORY.md) |
+| `data_usage` | Windows only. `app/desktop/data_usage.py` reads Windows' per-network, per-app data records (WinRT `NetworkInformation` through PowerShell, no admin). Plans per network in SQLite (`app/memory/data_plans.py`), watcher alerts at 80%/100% and on heavy apps (`data_guard:` in config). See [DATA_GUARD.md](DATA_GUARD.md) |
 | `lock_screen` | `LockWorkStation` |
 | `set_dark_mode` | HKCU `...\Themes\Personalize` (`AppsUseLightTheme`, `SystemUsesLightTheme`) plus an `ImmersiveColorSet` broadcast |
 | `system_status` | `GlobalMemoryStatusEx`, `GetTickCount64`, `GetSystemPowerStatus`, `netsh wlan show interfaces` |

@@ -305,6 +305,7 @@ def _ensure_tools_registered(reg):
     from app.tools.media import SetVolumeArgs, MediaControlArgs, set_volume, media_control
     from app.tools.screen import ScreenshotArgs, take_screenshot_tool
     from app.tools.clipboard import EmptyArgs, SetClipboardArgs, ClipboardHistoryArgs, get_clipboard_tool, set_clipboard_tool, get_selected_text_tool, clipboard_history_tool
+    from app.tools.data_guard import DataGuardArgs, data_guard_tool
     from app.tools.tasks import CreateReminderArgs, ListRemindersArgs, CompleteReminderArgs, create_reminder, list_reminders, complete_reminder
     from app.tools.email import SendEmailArgs, send_email
     from app.core.permissions import PermissionLevel
@@ -364,6 +365,7 @@ def _ensure_tools_registered(reg):
         ("set_clipboard", "Write clipboard", SetClipboardArgs, set_clipboard_tool, PermissionLevel.SAFE),
         ("get_selected_text", "Get selected text", EmptyArgs, get_selected_text_tool, PermissionLevel.SAFE),
         ("clipboard_history", "Text the user copied earlier: list, search, copy back or paste an item (1 = latest), clear, pause or resume the history", ClipboardHistoryArgs, clipboard_history_tool, PermissionLevel.SAFE),
+        ("data_usage", "Internet data used on this PC (today, yesterday, week, month) and by which apps, the data plan for the current network (set, remove, how much is left), and whether the network is metered", DataGuardArgs, data_guard_tool, PermissionLevel.SAFE),
         ("create_reminder", "Create reminder/task", CreateReminderArgs, create_reminder, PermissionLevel.SAFE),
         ("list_reminders", "List reminders", ListRemindersArgs, list_reminders, PermissionLevel.SAFE),
         ("complete_reminder", "Complete reminder", CompleteReminderArgs, complete_reminder, PermissionLevel.SAFE),
@@ -720,6 +722,20 @@ async def process_user_command(cmd: str, overlay, tts, reg, router) -> str:
                 send_reply(msg)
                 overlay.update("Speaking", short)
                 await tts.speak(short)
+            return msg
+
+    # Data usage and data plans ("how much data have I used", "set my data plan to 10 GB").
+    if get_config().get("data_guard.enabled", True):
+        from app.tools.data_guard import parse_data_command
+        data_args = parse_data_command(low)
+        if data_args:
+            overlay.update("Thinking", "Checking data usage...")
+            res = await reg.call("data_usage", data_args)
+            msg = res.get("result", res.get("error", "I couldn't check the data usage."))
+            print(f"KAZ: {msg}")
+            _conversation_history.append({"role": "assistant", "content": msg})
+            overlay.update("Speaking", msg)
+            await tts.speak(msg)
             return msg
 
     # Cancel timers/alarms must be checked before the media shortcut below, which also reacts to "stop".
@@ -1253,6 +1269,9 @@ async def handle_start(args):
             from app.desktop.clipboard_watch import watch_clipboard
             from app.tools.clipboard import history_store
             asyncio.create_task(watch_clipboard(history_store()))
+        if cfg.get("data_guard.enabled", True):
+            from app.tools.data_guard import watch_data_usage
+            asyncio.create_task(watch_data_usage(tts=ctx.tts, overlay=ctx.overlay, is_quiet=is_quiet))
 
         wake_listener = None
         if cfg.get("wake_word.enabled", False):
