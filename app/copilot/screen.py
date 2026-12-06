@@ -115,13 +115,14 @@ class ScreenAssist:
         return self._router
 
     async def describe(self, question: str, image_path: str | Path) -> str:
-        """Read an image and answer the question from what it shows."""
+        """What the image shows that matters for the question. Transcribed, not solved: the answerer answers."""
         b64 = to_jpeg_b64(image_path)
         if b64 is None:
             return ""
         try:
             return (await self.router.cloud_vision(
-                f"Answer this question from the image, briefly: {question}", b64)).strip()
+                f"Write down what this screen shows that matters for this question: {question}\n"
+                "Copy any problem statement, code, error message or table exactly. Do not answer or solve it.", b64)).strip()
         except Exception:
             return ""
 
