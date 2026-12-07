@@ -154,6 +154,9 @@ permissions:
     - "run_shell"
     - "install_package"
 
+tray:   # Windows: KAZ icon in the notification area (talk, type, sleep/wake, settings, quit)
+  enabled: true
+
 remote:
   enabled: true     # phone remote: localhost-only server; reach it from your phone through `tailscale serve` (run `kaz-ai remote`)
   port: 8765

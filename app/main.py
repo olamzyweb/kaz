@@ -1162,7 +1162,6 @@ async def handle_start(args):
         overlay.show("Listening", greeting_text)
         await tts.speak(greeting_text)
 
-    import sys
     if sys.platform in ("win32", "cygwin"):
         from app.desktop.windows_hotkey import WindowsHotkeyManager
         hm = WindowsHotkeyManager(key=cfg.hotkey)
@@ -1236,6 +1235,9 @@ async def handle_start(args):
             if cmd == "shutdown":
                 await _enter_standby(ctx.tts, cancel_session=True)
                 return "standby"
+            if cmd == "wake":
+                await _wake()
+                return "ok"
             if cmd == "status":
                 return "ok stt_loaded=%s standby=%s" % (ctx.stt.loaded, _quiet)
             if cmd == "quit":
@@ -1315,6 +1317,11 @@ async def handle_start(args):
                     logger.info("STT model unloaded after idle to free RAM")
 
         server = await control.serve(on_command)
+        tray = None
+        if sys.platform in ("win32", "cygwin") and cfg.get("tray.enabled", True):
+            from app.desktop.tray_windows import Tray
+            tray = Tray(asyncio.get_running_loop(), on_command, lambda: _quiet, lambda: _hud_hidden, DATA_DIR / "logs")
+            tray.start()
         from app.ui.bridge import send_timer_clear
         send_timer_clear()  # drop stale HUD countdowns, then re-add the ones restored from the database
         from app.tools.timer_alarm import restore_timers
@@ -1378,6 +1385,8 @@ async def handle_start(args):
                 wake_listener.stop()
             if sys.platform in ("win32", "cygwin"):
                 hm.stop()
+            if tray is not None:
+                tray.stop()
             server.close()
     else:
         print("\nKAZ - Open-Source Desktop AI Assistant (built by TMB) Ready.")

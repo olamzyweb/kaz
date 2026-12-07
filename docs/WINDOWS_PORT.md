@@ -293,6 +293,24 @@ pipes with the same newline-delimited protocol. Paths come from
 
 ## System Tray / Background Service
 
+### Tray icon
+
+In daemon mode (`kaz-ai start --daemon`) KAZ puts its icon in the notification
+area. Windows 10 tucks new icons behind the up-arrow; drag it onto the taskbar
+to keep it visible. Right-click (or left-click) for the menu:
+
+- awake: Talk to KAZ, Type to KAZ, Hide/Show the HUD, Put KAZ to sleep
+- asleep: Wake KAZ
+- always: Settings... (opens `kaz-ai setup`), Open logs folder, Quit KAZ
+
+Double-click talks to KAZ (or wakes it). The tray lives in the daemon
+(`app/desktop/tray_windows.py`, pywin32 `Shell_NotifyIcon`), not in the Electron
+HUD, because standby stops the HUD and the icon must stay to wake KAZ. Menu
+items run the same commands as the hotkeys and the control pipe. The HUD's own
+Electron tray is off on Windows. Turn the icon off with `tray: enabled: false`.
+
+### Starting KAZ in the background
+
 Linux uses `systemd --user` units (`kaz-ai.service`, `kaz-ui.service`).
 Windows does not have systemd. Options for running KAZ in the background:
 

@@ -225,6 +225,7 @@ function runDemo() {
 }
 
 function createTray() {
+  if (IS_WIN) return;   // Windows: the daemon owns the tray icon (app/desktop/tray_windows.py), so it survives standby
   try {
     tray = new Tray(nativeImage.createEmpty());
     const item = (label, state, text) => ({ label, click: () => emit({ type: "state", state, text, preview: true }) });

@@ -141,3 +141,26 @@ def test_key_check_verdicts(monkeypatch, code, expected):
     monkeypatch.setattr(checks, "_status", fake_status)
     assert asyncio.run(checks.check("GROQ_API_KEY", "gsk_x")) == expected
     assert seen["url"].startswith("https://api.groq.com/") and seen["headers"]["Authorization"] == "Bearer gsk_x"
+
+
+def test_start_opens_setup_on_first_run(monkeypatch):
+    """handle_start's first-run check runs before anything else; a local `import sys` later in the function once
+    made `sys` unbound there and crashed every start."""
+    import sys
+    import app.main as main_mod
+    launched = []
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(setup_server, "needs_setup", lambda: True)
+    monkeypatch.setattr(main_mod.subprocess, "Popen", lambda cmd, **kw: launched.append(cmd))
+    monkeypatch.setattr(main_mod, "setup_logging", lambda *a, **k: None)
+
+    class Stop(Exception):
+        pass
+
+    def stop(*a, **k):
+        raise Stop
+    monkeypatch.setattr("app.tools.registry.get_registry", stop)   # the next step after the first-run check
+    import argparse
+    with pytest.raises(Stop):
+        asyncio.run(main_mod.handle_start(argparse.Namespace(daemon=True)))
+    assert launched and launched[0][-1] == "setup"
