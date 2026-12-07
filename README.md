@@ -101,6 +101,8 @@ ollama pull gemma3:4b
 
 ### 3. Add Your API Keys (`.env`)
 
+On Windows you can skip `.env`: `kaz-ai setup` opens a setup window that checks each key and stores it in Windows Credential Manager (it opens by itself on the first `kaz-ai start` when no keys are set). See [docs/WINDOWS_PORT.md](docs/WINDOWS_PORT.md#setup-window-and-api-keys).
+
 Copy the example environment file and add your own keys:
 
 ```bash

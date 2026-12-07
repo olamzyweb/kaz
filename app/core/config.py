@@ -15,6 +15,8 @@ import yaml
 from dotenv import load_dotenv
 
 load_dotenv()
+from app.setup.credentials import load_into_env   # noqa: E402  keys saved by `kaz-ai setup`; env and .env win
+load_into_env()
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CONFIG = PROJECT_ROOT / "config" / "config.yaml"

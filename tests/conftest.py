@@ -1,6 +1,7 @@
 import os
 
 os.environ["KAZ_NO_MIGRATE"] = "1"   # never move the real data folder (app/core/config.py) during tests
+os.environ["KAZ_NO_CREDENTIALS"] = "1"   # never read the real Credential Manager (app/setup/credentials.py)
 
 import pytest
 

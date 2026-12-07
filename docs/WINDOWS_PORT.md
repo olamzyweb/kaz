@@ -100,10 +100,38 @@ speech:
 Set `privacy.cloud_ai: false` and leave API keys blank in `.env` for 100%
 local mode (Ollama + faster-whisper + Piper).
 
+## Setup window and API keys
+
+Run `kaz-ai setup` to open the setup window: what KAZ calls you, plus your
+Groq, Gemini, OpenRouter and Spotify keys. `kaz-ai start` opens it by itself on
+the first run, when no key is set anywhere and setup was never finished or
+skipped (`%LOCALAPPDATA%\KAZ AI\setup_done` marks that).
+
+- Each key is checked with one read-only call to its own provider before it is
+  saved. A key the provider refuses is not saved; a key that can't be checked
+  (offline, timeout) is saved and flagged.
+- Keys are stored in Windows Credential Manager as generic credentials named
+  `KAZ AI/<VARIABLE>` (see them under Control Panel > Credential Manager >
+  Windows Credentials). They are never written to a file, and the window only
+  ever gets back a hint such as `gsk_...a1b2`.
+- At startup KAZ copies saved keys into the environment for any variable not
+  already set, so a real environment variable or `.env` still wins.
+- Your name is written into `%APPDATA%\KAZ AI\config.yaml`; the rest of that
+  file, comments included, is left as it is.
+- If KAZ is running when you save, the window offers **Restart KAZ** (keys are
+  read once, at start).
+- The window is a page served on `127.0.0.1` (random port) that only answers
+  requests carrying the one-time token from its URL, opened as an Edge app
+  window with its own profile. Closing the window stops it; it also stops after
+  30 minutes without use.
+
+Code: `app/setup/` (`credentials.py`, `checks.py`, `user_config.py`,
+`server.py`, `web/index.html`).
+
 ## Environment Variables (`.env`)
 
-Copy `.env.example` to `.env` in the project root and fill in the keys you
-want to use. Never commit `.env`.
+For development, or instead of the setup window: copy `.env.example` to `.env`
+in the project root and fill in the keys you want to use. Never commit `.env`.
 
 | Variable | Purpose |
 |----------|---------|

@@ -1108,6 +1108,12 @@ async def handle_start(args):
     setup_logging(cfg.get("logging.level", "INFO"), cfg.get("logging.file") or str(DATA_DIR / "logs" / "kaz-ai.log"))
     logger = get_logger()
     logger.info("KAZ AI starting...")
+    if sys.platform == "win32":
+        from app.setup.server import needs_setup
+        if needs_setup():   # first run: no keys anywhere and setup never finished or skipped
+            print("No API keys yet: opening KAZ setup. KAZ runs on this PC only until you add some.")
+            subprocess.Popen([sys.executable, "-m", "app.main", "setup"], cwd=str(Path(__file__).resolve().parents[1]),
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     from app.tools.registry import get_registry
     reg = get_registry()
@@ -1837,6 +1843,7 @@ def _main_impl():
 
     p_remote = sub.add_parser("remote", help="Show the phone pairing link, or a one-time code with --code")
     p_remote.add_argument("--code", action="store_true", help="Print a 6-digit one-time code to pair the phone's home-screen app")
+    sub.add_parser("setup", help="Open the setup window: your name and API keys (Windows)")
     sub.add_parser("hide", help="Toggle hiding the HUD island (Super+Shift+H)")
     sub.add_parser("test-microphone", help="Test mic")
     sub.add_parser("test-model", help="Test Ollama model")
@@ -1887,6 +1894,12 @@ def _main_impl():
         asyncio.run(run_status_display())
     elif args.cmd == "start":
         asyncio.run(handle_start(args))
+    elif args.cmd == "setup":
+        if sys.platform != "win32":
+            print("The setup window is Windows only for now; put your keys in .env (see .env.example).")
+        else:
+            from app.setup.server import run_setup
+            asyncio.run(run_setup())
     elif args.cmd == "toggle":
         asyncio.run(handle_toggle())
     elif args.cmd == "copilot-toggle":
