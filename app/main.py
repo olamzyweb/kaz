@@ -1809,17 +1809,11 @@ def main():
 
 def _print_remote_pairing():
     """Print the link that pairs a phone with KAZ (token stays in the URL fragment, never sent over the network)."""
-    import json, shutil, subprocess
+    import shutil, subprocess
+    from app.remote import tailscale
     from app.remote.server import get_token
     port = get_config().get("remote.port", 8765)
-    host = None
-    ts = shutil.which("tailscale") or (r"C:\Program Files\Tailscale\tailscale.exe" if sys.platform == "win32" else None)
-    if ts and os.path.exists(ts):
-        try:
-            st = json.loads(subprocess.run([ts, "status", "--json"], capture_output=True, text=True, timeout=5).stdout)
-            host = (st.get("Self", {}).get("DNSName") or "").rstrip(".") or None
-        except Exception:
-            host = None
+    host = tailscale.status()["host"]
     if not host:
         print("Tailscale isn't set up on this laptop yet:")
         if sys.platform == "win32":
@@ -1833,6 +1827,8 @@ def _print_remote_pairing():
     print(f"  {serve}   (in a terminal opened as administrator)\n" if sys.platform == "win32" else f"  sudo {serve}\n")
     print("Open this on your phone (it contains your private pairing key; don't share it):")
     print(f"  https://{host}/#t={get_token()}")
+    if sys.platform == "win32":
+        print("Or run kaz-ai pair for a window that sets this up and shows a QR code.")
     if shutil.which("qrencode"):
         subprocess.run(["qrencode", "-t", "ANSIUTF8", f"https://{host}/#t={get_token()}"])
 
@@ -1853,6 +1849,7 @@ def _main_impl():
     p_remote = sub.add_parser("remote", help="Show the phone pairing link, or a one-time code with --code")
     p_remote.add_argument("--code", action="store_true", help="Print a 6-digit one-time code to pair the phone's home-screen app")
     sub.add_parser("setup", help="Open the setup window: your name and API keys (Windows)")
+    sub.add_parser("pair", help="Open the window that pairs a phone with KAZ: Tailscale checks and a QR code (Windows)")
     sub.add_parser("hide", help="Toggle hiding the HUD island (Super+Shift+H)")
     sub.add_parser("test-microphone", help="Test mic")
     sub.add_parser("test-model", help="Test Ollama model")
@@ -1909,6 +1906,12 @@ def _main_impl():
         else:
             from app.setup.server import run_setup
             asyncio.run(run_setup())
+    elif args.cmd == "pair":
+        if sys.platform != "win32":
+            print("The pairing window is Windows only for now; run kaz-ai remote for the pairing link.")
+        else:
+            from app.setup.server import run_setup
+            asyncio.run(run_setup("pair"))
     elif args.cmd == "toggle":
         asyncio.run(handle_toggle())
     elif args.cmd == "copilot-toggle":

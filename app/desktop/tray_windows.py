@@ -24,11 +24,12 @@ _CALLBACK = 0x0400 + 20   # WM_USER + 20: tray icon events
 def menu_items(asleep: bool, hud_hidden: bool) -> list[tuple[str, str | None]]:
     """(label, action) top to bottom; action None is a greyed status line, ("", None) a separator."""
     if asleep:
-        return [("KAZ is asleep", None), ("", None), ("Wake KAZ", "wake"), ("", None),
+        return [("KAZ is asleep", None), ("", None), ("Wake KAZ", "wake"), ("", None), ("Pair a phone...", "pair"),
                 ("Settings...", "settings"), ("Open logs folder", "logs"), ("", None), ("Quit KAZ", "quit")]
     return [("KAZ is ready", None), ("", None), ("Talk to KAZ", "toggle"), ("Type to KAZ", "type"),
             ("Show the HUD" if hud_hidden else "Hide the HUD", "hide-toggle"), ("Put KAZ to sleep", "shutdown"),
-            ("", None), ("Settings...", "settings"), ("Open logs folder", "logs"), ("", None), ("Quit KAZ", "quit")]
+            ("", None), ("Pair a phone...", "pair"), ("Settings...", "settings"), ("Open logs folder", "logs"),
+            ("", None), ("Quit KAZ", "quit")]
 
 
 class Tray:
@@ -55,9 +56,9 @@ class Tray:
 
     # ---- actions ----
     def do(self, action: str) -> None:
-        if action == "settings":
-            subprocess.Popen([sys.executable, "-m", "app.main", "setup"], cwd=str(Path(__file__).resolve().parents[2]),
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if action in ("settings", "pair"):
+            subprocess.Popen([sys.executable, "-m", "app.main", "setup" if action == "settings" else "pair"],
+                             cwd=str(Path(__file__).resolve().parents[2]), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         elif action == "logs":
             self.logs_dir.mkdir(parents=True, exist_ok=True)
             os.startfile(self.logs_dir)

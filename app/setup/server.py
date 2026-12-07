@@ -1,4 +1,5 @@
-"""The setup window (`kaz-ai setup`): a private page on 127.0.0.1 for the user's name and API keys.
+"""The setup window (`kaz-ai setup`): a private page on 127.0.0.1 for the user's name and API keys. The same
+server shows the "Pair a phone" page (`kaz-ai pair`): Tailscale checks, turning on `tailscale serve`, and a QR code.
 
 Keys go to Windows Credential Manager (app/setup/credentials.py) after a quick check with their provider; the
 page only ever gets back a hint of a saved key, never the key. Every API call needs the one-time token from
@@ -22,6 +23,8 @@ from aiohttp import web
 
 from app.core.config import DATA_DIR, USER_CONFIG, get_config
 from app.core.logging import get_logger
+from app.remote import qr, tailscale as tailscale_mod
+from app.remote import server as remote_server
 from app.setup import checks, credentials
 from app.setup.user_config import set_user_name
 
@@ -51,8 +54,9 @@ def needs_setup() -> bool:
 
 class SetupServer:
     def __init__(self, store=credentials, checker=checks.check, config_path: Path = USER_CONFIG,
-                 done_flag: Path = DONE_FLAG, port: int = 0):
+                 done_flag: Path = DONE_FLAG, port: int = 0, tailscale=tailscale_mod):
         self.store, self.checker, self.config_path, self.done_flag = store, checker, config_path, done_flag
+        self.tailscale = tailscale
         self.port = port
         self.token = secrets.token_urlsafe(32)
         self.finished = asyncio.Event()
@@ -72,14 +76,16 @@ class SetupServer:
         return web.json_response({"error": "forbidden"}, status=403)
 
     # ---- pages ----
-    async def _index(self, request: web.Request) -> web.StreamResponse:
-        if request.host != f"127.0.0.1:{self.port}":
-            return self._deny()
-        return web.FileResponse(WEB_DIR / "index.html", headers={
-            "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY",
-            "X-Content-Type-Options": "nosniff",
-            "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
-                                       "connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'"})
+    def _page(self, name: str):
+        async def handler(request: web.Request) -> web.StreamResponse:
+            if request.host != f"127.0.0.1:{self.port}":
+                return self._deny()
+            return web.FileResponse(WEB_DIR / name, headers={
+                "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY",
+                "X-Content-Type-Options": "nosniff",
+                "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+                                           "connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'"})
+        return handler
 
     def _state(self) -> dict:
         fields = []
@@ -96,8 +102,10 @@ class SetupServer:
             return self._deny()
         return web.json_response(await asyncio.to_thread(self._state))
 
-    # ---- save ----
-    async def _save(self, request: web.Request) -> web.Response:
+    # ---- actions ----
+    async def _once(self, request: web.Request, action) -> web.Response:
+        """Run a state-changing action once per Idempotency-Key: a replay gets the stored response, the same key with
+        different data (or on another action) gets 422. `action(body)` returns (status, payload); only successes are kept."""
         if not self._allowed(request):
             return self._deny()
         idem = request.headers.get("Idempotency-Key", "")
@@ -107,19 +115,23 @@ class SetupServer:
             body = await request.json()
         except Exception:
             return web.json_response({"error": "bad request"}, status=400)
-        fingerprint = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
-        async with self._lock:   # one save at a time, so a double press can't store twice
+        fingerprint = hashlib.sha256(json.dumps([request.path, body], sort_keys=True).encode()).hexdigest()
+        async with self._lock:   # one action at a time, so a double press can't run twice
             if idem in self._idem:
                 prev_hash, prev = self._idem[idem]
                 if prev_hash != fingerprint:
                     return web.json_response({"error": "Idempotency-Key reused with different data"}, status=422)
                 return web.json_response(prev)
+            status, result = await action(body)
+            if status == 200:
+                self._idem[idem] = (fingerprint, result)
+            return web.json_response(result, status=status)
+
+    async def _save(self, request: web.Request) -> web.Response:
+        async def save(body):
             error, name, keys = _validate(body)
-            if error:
-                return web.json_response({"error": error}, status=400)
-            result = await self._apply(name, keys)
-            self._idem[idem] = (fingerprint, result)
-            return web.json_response(result)
+            return (400, {"error": error}) if error else (200, await self._apply(name, keys))
+        return await self._once(request, save)
 
     async def _apply(self, name: str | None, keys: dict) -> dict:
         results: dict[str, dict] = {}
@@ -150,6 +162,42 @@ class SetupServer:
         log.info("setup saved: %s", {k: r["status"] for k, r in results.items()})   # statuses only, never values
         return {"results": results, "name_saved": name_saved, "kaz_running": _daemon_running()}
 
+    # ---- phone pairing ----
+    def _phone_state(self) -> dict:
+        cfg = get_config()
+        port = int(cfg.get("remote.port", 8765))
+        ts = self.tailscale.status()
+        serving = ts["state"] == "running" and self.tailscale.serving(port)
+        link = f"https://{ts['host']}/#t={remote_server.get_token()}" if serving else None
+        return {"tailscale": ts["state"], "host": ts["host"], "serving": serving, "link": link,
+                "qr": qr.svg(link) if link else None, "remote_enabled": bool(cfg.get("remote.enabled", True)),
+                "kaz_running": _daemon_running()}
+
+    async def _get_phone(self, request: web.Request) -> web.Response:
+        if not self._allowed(request):
+            return self._deny()
+        return web.json_response(await asyncio.to_thread(self._phone_state))
+
+    async def _phone_serve(self, request: web.Request) -> web.Response:
+        async def serve(body):
+            port = int(get_config().get("remote.port", 8765))
+            return 200, await asyncio.to_thread(self.tailscale.enable_serve, port)
+        return await self._once(request, serve)
+
+    async def _phone_code(self, request: web.Request) -> web.Response:
+        async def code(body):
+            from app.core.control import send_command
+            reply = await asyncio.to_thread(send_command, "pair")
+            if reply and reply.isdigit():
+                return 200, {"code": reply, "expires_in": 300}
+            return 409, {"error": "KAZ isn't running, so it can't make a code. Start KAZ first."}
+        return await self._once(request, code)
+
+    async def _phone_tailscale(self, request: web.Request) -> web.Response:
+        async def open_app(body):
+            return 200, {"ok": await asyncio.to_thread(self.tailscale.open_app)}
+        return await self._once(request, open_app)
+
     # ---- finish / restart ----
     async def _done(self, request: web.Request) -> web.Response:
         if not self._allowed(request):
@@ -176,8 +224,13 @@ class SetupServer:
     # ---- lifecycle ----
     async def start(self) -> str:
         app = web.Application(client_max_size=64_000)
-        app.router.add_get("/", self._index)
+        app.router.add_get("/", self._page("index.html"))
+        app.router.add_get("/pair", self._page("pair.html"))
         app.router.add_get("/api/state", self._get_state)
+        app.router.add_get("/api/phone", self._get_phone)
+        app.router.add_post("/api/phone/serve", self._phone_serve)
+        app.router.add_post("/api/phone/code", self._phone_code)
+        app.router.add_post("/api/phone/tailscale", self._phone_tailscale)
         app.router.add_post("/api/save", self._save)
         app.router.add_post("/api/done", self._done)
         app.router.add_post("/api/restart", self._restart)
@@ -187,7 +240,7 @@ class SetupServer:
         await site.start()
         self.port = site._server.sockets[0].getsockname()[1]
         self._last_seen = asyncio.get_running_loop().time()
-        return f"http://127.0.0.1:{self.port}/#t={self.token}"
+        return f"http://127.0.0.1:{self.port}"
 
     async def stop(self) -> None:
         if self._runner:
@@ -264,15 +317,16 @@ def _geometry(width: int = 560, height: int = 860) -> tuple[int, int, int, int]:
         return 80, 40, width, 700
 
 
-def open_window(url: str) -> subprocess.Popen | None:
+def open_window(url: str, profile: str = "setup-window") -> subprocess.Popen | None:
     """An app window (no tabs or address bar) with its own profile, so it is its own process: when the user
-    closes it, the process exits and the setup server stops. Falls back to the default browser."""
+    closes it, the process exits and the setup server stops. Each page has its own profile, so the setup and
+    pairing windows can be open together. Falls back to the default browser."""
     edge = _edge()
     if edge:
         try:
             x, y, w, h = _geometry()
             return subprocess.Popen([edge, f"--app={url}", f"--window-size={w},{h}", f"--window-position={x},{y}", "--no-first-run",
-                                     "--no-default-browser-check", f"--user-data-dir={DATA_DIR / 'setup-window'}"])
+                                     "--no-default-browser-check", f"--user-data-dir={DATA_DIR / profile}"])
         except OSError as e:
             log.warning("setup window: %s", e)
     import webbrowser
@@ -280,12 +334,13 @@ def open_window(url: str) -> subprocess.Popen | None:
     return None
 
 
-async def run_setup() -> None:
+async def run_setup(page: str = "") -> None:
+    """The setup window, or with page="pair" the "Pair a phone" window."""
     server = SetupServer()
-    url = await server.start()
-    print("KAZ setup is open in a window. If it didn't appear, open this on this PC:")
+    url = f"{await server.start()}/{page}#t={server.token}"
+    print(f"KAZ {'phone pairing' if page else 'setup'} is open in a window. If it didn't appear, open this on this PC:")
     print(f"  {url}")
-    window = open_window(url)
+    window = open_window(url, f"{page or 'setup'}-window")
     try:
         await server.wait(window)
     finally:

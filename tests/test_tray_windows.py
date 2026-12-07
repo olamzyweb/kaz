@@ -14,10 +14,10 @@ def actions(items):
 def test_menu_follows_state():
     awake = menu_items(asleep=False, hud_hidden=False)
     assert awake[0] == ("KAZ is ready", None)
-    assert actions(awake) == ["toggle", "type", "hide-toggle", "shutdown", "settings", "logs", "quit"]
+    assert actions(awake) == ["toggle", "type", "hide-toggle", "shutdown", "pair", "settings", "logs", "quit"]
     assert ("Hide the HUD", "hide-toggle") in awake and ("Show the HUD", "hide-toggle") in menu_items(False, True)
     asleep = menu_items(asleep=True, hud_hidden=False)
-    assert asleep[0] == ("KAZ is asleep", None) and actions(asleep) == ["wake", "settings", "logs", "quit"]
+    assert asleep[0] == ("KAZ is asleep", None) and actions(asleep) == ["wake", "pair", "settings", "logs", "quit"]
     assert ICON.exists() and ICON.stat().st_size > 1000
 
 
@@ -37,11 +37,12 @@ def test_clicks_run_daemon_commands_on_its_loop(monkeypatch, tmp_path):
         for action in ("toggle", "wake", "quit"):
             tray.do(action)
         tray.do("settings")
+        tray.do("pair")
         tray.do("logs")
         asyncio.run_coroutine_threadsafe(asyncio.sleep(0.05), loop).result(2)
     finally:
         loop.call_soon_threadsafe(loop.stop)
         t.join(2)
     assert ran == [("toggle", True), ("wake", True), ("quit", True)]
-    assert popen and popen[0][-1] == "setup"
+    assert [c[-1] for c in popen] == ["setup", "pair"]
     assert opened == [tmp_path / "logs"] and (tmp_path / "logs").is_dir()

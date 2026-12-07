@@ -177,6 +177,7 @@ CLI commands available:
 | `kaz-ai type` | Open typed input prompt |
 | `kaz-ai hide` | Toggle HUD privacy visibility |
 | `kaz-ai remote [--code]` | Manage phone remote pairing |
+| `kaz-ai pair` | Open the Pair a phone window (Tailscale checks, QR code) |
 | `kaz-ai test-microphone` | Record a short microphone test |
 | `kaz-ai test-model` | Test AI model connectivity |
 | `kaz-ai test-hotkey` | Test global shortcut registration |
@@ -412,6 +413,8 @@ nothing plays, so silence is filled with zeros.
 ### Phone remote
 
 The phone web app (`app/remote/`) starts with the daemon (`kaz-ai start --daemon`, not plain `kaz-ai start`, which is terminal mode) on `127.0.0.1:8765`, same as Linux.
+
+Easiest: open **Pair a phone...** from the tray icon (or run `kaz-ai pair`). It checks Tailscale, turns on `tailscale serve` (asking for admin only if needed) and shows a QR code to scan. By hand:
 
 1. Install Tailscale for Windows and sign in; install Tailscale on the phone with the same account.
 2. In a terminal opened as administrator: `tailscale serve --bg --https=443 localhost:8765`.
