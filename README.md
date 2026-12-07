@@ -300,7 +300,7 @@ KAZ is designed so contributors can add support for **other Linux distros (Ubunt
 ## Safety & Privacy
 
 - **No raw shell execution by the LLM**: Every tool call goes through `ToolRegistry.call()` and `permission_for()` (`SAFE`, `CONFIRMATION_REQUIRED`, or `BLOCKED`).
-- **Local-first defaults**: Conversations, tasks, calendar, and journal stay in local SQLite (`~/.local/share/kaz-ai/kaz-ai.db`). Cloud providers are only used when their API keys are present in `.env` and `privacy.cloud_ai` is enabled.
+- **Local-first defaults**: Conversations, tasks, calendar, and journal stay in local SQLite (`~/.local/share/kaz-ai/kaz-ai.db`; `%LOCALAPPDATA%\KAZ AI\kaz-ai.db` on Windows). Cloud providers are only used when their API keys are present in `.env` and `privacy.cloud_ai` is enabled.
 
 ---
 

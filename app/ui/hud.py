@@ -8,7 +8,7 @@ import atexit
 import subprocess
 from pathlib import Path
 
-from app.core.config import get_config
+from app.core.config import DATA_DIR, get_config
 from app.core.ipc import ipc_exists
 from app.core.logging import get_logger
 from app.ui.bridge import SOCK_PATH
@@ -27,7 +27,7 @@ def start() -> bool:
     if not ELECTRON.exists():
         log.warning("HUD not started: %s is missing. Run `npm install` in ui/.", ELECTRON)
         return False
-    log_path = Path(get_config().get("logging.file", "~/.local/share/kaz-ai/logs/kaz-ai.log")).expanduser().with_name("hud.log")
+    log_path = Path((get_config().get("logging.file") or str(DATA_DIR / "logs" / "kaz-ai.log"))).expanduser().with_name("hud.log")
     log_path.parent.mkdir(parents=True, exist_ok=True)
     with open(log_path, "ab") as out:  # the child keeps its own handle
         _proc = subprocess.Popen([str(ELECTRON), "."], cwd=str(UI_DIR), stdout=out, stderr=subprocess.STDOUT)

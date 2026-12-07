@@ -10,7 +10,9 @@ import sys
 from pathlib import Path
 from typing import Optional
 
-SOUNDS_DIR = Path.home() / ".local" / "share" / "kaz-ai" / "sounds"
+from app.core.config import DATA_DIR
+
+SOUNDS_DIR = DATA_DIR / "sounds"
 
 def _ensure_sounds_exist():
     SOUNDS_DIR.mkdir(parents=True, exist_ok=True)
