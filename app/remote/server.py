@@ -1,7 +1,7 @@
 """Phone remote: a tiny authenticated web server so you can talk to KAZ from your phone.
 
 It listens on 127.0.0.1 only. `tailscale serve` puts HTTPS in front of it for devices on your private tailnet, so it is
-never reachable from the open internet. Every request needs the pairing token (kept in ~/.local/share/kaz-ai/remote_token,
+never reachable from the open internet. Every request needs the pairing token (kept in remote_token in the data folder,
 mode 600). The page hands the token over in the URL fragment (never sent to any server or written to logs) and stores it
 in the phone's browser.
 """
@@ -17,9 +17,11 @@ from typing import Awaitable, Callable
 
 from aiohttp import web
 
+from app.core.config import DATA_DIR
+
 log = logging.getLogger("kaz-ai.remote")
 
-TOKEN_FILE = Path.home() / ".local" / "share" / "kaz-ai" / "remote_token"
+TOKEN_FILE = DATA_DIR / "remote_token"
 WEB_DIR = Path(__file__).parent / "web"
 # Public, non-sensitive files only (the app shell). Everything under /api/ needs the token.
 STATIC_FILES = {"sw.js", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "favicon.ico", "favicon.svg", "icon.svg"}

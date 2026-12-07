@@ -121,7 +121,14 @@ Still open on Windows:
 - Verified: `tests/test_data_guard.py` 30 passed; full suite 415 passed. Live on this PC with a throwaway DB: real totals and per-app figures, metered status, plan maths and alerts.
 - Docs: `docs/DATA_GUARD.md` (credited to Olanrewaju Olamide), README bullet, `docs/WINDOWS_PORT.md` credit line and tool table row.
 
-## 15. Phone remote: share and save screenshots (2026-12-06, staging, uncommitted)
+## 15. Phone remote: share and save screenshots (2026-12-06, merged to main in #19)
 - Tapping a screenshot thumbnail in the phone chat opens the full image with Share (Web Share API with the PNG file; the button hides where the browser can't share files) and Save (download). Each thumbnail now opens its own screenshot: before, every thumbnail opened the latest one.
 - Server (`app/remote/server.py`): each screenshot sent to the phone gets a random id (`secrets.token_urlsafe`), served at `GET /api/screenshot/{id}` with the token; only the last 30 ids are kept, unknown ids get 404, so no other file can be requested. `/api/screenshot/latest` kept for pages cached before the update.
 - Verified: `tests/test_windows_remote.py::test_each_chat_screenshot_opens_its_own_full_image`; headless Chrome against a throwaway server (temp token and screenshot folder): first thumbnail opened screenshot 1 at full size (1600 px), Save downloaded "Screenshot 1.png", the second thumbnail downloaded "Screenshot 2.png", screenshot of the viewer checked. Not verified on a real phone: the share sheet itself (headless Chrome reports file sharing as available but can't open a sheet) and iOS download behaviour.
+
+## 16. Windows data folder moved to %LOCALAPPDATA% (2026-12-07, staging, uncommitted)
+- `DATA_DIR` in `app/core/config.py` is the one source for KAZ's data folder: `~/.local/share/kaz-ai` on Linux (unchanged), `%LOCALAPPDATA%\KAZ AI` on Windows. The 11 modules that hard-coded `~/.local/share/kaz-ai` now use it (sounds, voices, standby flag, journals, push keys, pairing token, meeting state, WhatsApp profile/state, HUD log); `logging.file` and `memory.db_path` were removed from `config/config.yaml` so the code defaults follow `DATA_DIR`. Gmail token default moved to the user config folder (`%APPDATA%\KAZ AI` on Windows, `~/.config/kaz-ai` on Linux, unchanged). Dead duplicate path constants removed from `app/audio/__init__.py`.
+- Migration: on import, if the old folder exists and the new one doesn't, one `os.rename` moves it whole. A running KAZ holds the log open, so the rename fails (checked: Windows blocks a folder rename while a file inside is open) and the old folder is used until a later start. Both exist: new wins, old untouched. `KAZ_NO_MIGRATE=1` skips it; `tests/conftest.py` sets it so tests never move real data.
+- Done on this PC (no KAZ running): `kaz-ai config --path` moved all 170 MB; database integrity ok (12 tables), pairing token and voices in place, old folder gone.
+- Verified: `tests/test_data_dir.py` 5 passed; full suite 421 passed.
+- Seen, not fixed: `tests/test_features.py` journal test writes a test entry into the real journals folder.

@@ -7,6 +7,8 @@ import asyncio
 import tempfile
 from pathlib import Path
 
+from app.core.config import DATA_DIR
+
 _voices: dict[str, object] = {}
 
 
@@ -107,7 +109,7 @@ class SpeechSynthesizer:
         try:
             out_wav = str(Path(tempfile.gettempdir()) / "kaz-ai-tts.wav")
             voice_name = self.voice if self.voice.endswith(".onnx") else f"{self.voice}.onnx"
-            voice_dir = Path.home() / ".local" / "share" / "kaz-ai" / "voices"
+            voice_dir = DATA_DIR / "voices"
             voice_dir.mkdir(parents=True, exist_ok=True)
             model_path = voice_dir / voice_name
 
@@ -191,7 +193,7 @@ class SpeechSynthesizer:
         text = re.sub(r'^(?:KAZ\s*AI|KAZ|JARVIS|AI)\s*:\s*', '', text, flags=re.IGNORECASE).strip()
         text = re.sub(r'\bKAZ\b', 'Kaz', text)
         voice_name = self.voice if self.voice.endswith(".onnx") else f"{self.voice}.onnx"
-        model_path = Path.home() / ".local" / "share" / "kaz-ai" / "voices" / voice_name
+        model_path = DATA_DIR / "voices" / voice_name
         piper_cmd = ["piper"] if shutil.which("piper") else (["piper-tts"] if shutil.which("piper-tts") else None)
         if piper_cmd is None:
             try:

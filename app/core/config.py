@@ -48,6 +48,29 @@ def _app_local_dir() -> Path:
 USER_CONFIG_DIR = _app_data_dir()
 USER_CONFIG = USER_CONFIG_DIR / "config.yaml"
 
+LEGACY_DATA_DIR = Path.home() / ".local" / "share" / "kaz-ai"   # where Windows builds kept data before the move
+
+
+def _resolve_data_dir() -> Path:
+    r"""The folder for KAZ's own data (database, logs, voices, tokens). On Windows, data left in the old
+    Linux-style folder is moved to %LOCALAPPDATA%\KAZ AI with one folder rename, so it moves whole or not at
+    all: while any KAZ is running it holds files open, the rename fails, and the old folder stays in use until a
+    later start. Set KAZ_NO_MIGRATE=1 to skip the move (tests do)."""
+    new = _app_local_dir()
+    if new == LEGACY_DATA_DIR or new.exists() or not LEGACY_DATA_DIR.is_dir():
+        return new
+    if os.environ.get("KAZ_NO_MIGRATE"):
+        return LEGACY_DATA_DIR
+    try:
+        new.parent.mkdir(parents=True, exist_ok=True)
+        os.rename(LEGACY_DATA_DIR, new)
+        return new
+    except OSError:
+        return LEGACY_DATA_DIR
+
+
+DATA_DIR = _resolve_data_dir()
+
 def _load_yaml(path: Path) -> Dict[str, Any]:
     if not path.exists():
         return {}
@@ -147,7 +170,7 @@ class Config:
     @property
     def db_path(self) -> Path:
         return Path(
-            self.get("memory.db_path", str(_app_local_dir() / "kaz-ai.db"))
+            self.get("memory.db_path", str(DATA_DIR / "kaz-ai.db"))
         ).expanduser()
 
 # singleton

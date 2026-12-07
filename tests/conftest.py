@@ -1,3 +1,7 @@
+import os
+
+os.environ["KAZ_NO_MIGRATE"] = "1"   # never move the real data folder (app/core/config.py) during tests
+
 import pytest
 
 @pytest.fixture(autouse=True)

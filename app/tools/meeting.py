@@ -20,10 +20,12 @@ from datetime import datetime
 from pathlib import Path
 from pydantic import BaseModel, Field
 
+from app.core.config import DATA_DIR
+
 log = logging.getLogger("kaz-ai.meeting")
 
 MEETINGS_ROOT = Path.home() / "Documents" / "KAZ Meetings"
-STATE_FILE = Path.home() / ".local" / "share" / "kaz-ai" / "meeting.json"
+STATE_FILE = DATA_DIR / "meeting.json"
 MIC_BOOST = 2.5   # the laptop mic is set low (about 38%); lift it so your voice is as loud as the call audio
 GROQ_FILE_LIMIT = 24 * 1024 * 1024
 IS_WINDOWS = sys.platform == "win32"

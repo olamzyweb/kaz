@@ -141,10 +141,10 @@ privacy:
 
 logging:
   level: "INFO"
-  file: "~/.local/share/kaz-ai/logs/kaz-ai.log"
+  # file: defaults to <data folder>/logs/kaz-ai.log (~/.local/share/kaz-ai on Linux, %LOCALAPPDATA%\KAZ AI on Windows)
 
 memory:
-  db_path: "~/.local/share/kaz-ai/kaz-ai.db"
+  # db_path: defaults to <data folder>/kaz-ai.db
 
 permissions:
   default_level: "safe"

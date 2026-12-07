@@ -23,7 +23,7 @@ import platform
 import sqlite3
 from pathlib import Path
 
-from app.core.config import get_config
+from app.core.config import DATA_DIR, USER_CONFIG, get_config
 from app.core.logging import setup_logging, get_logger
 
 def _ensure_doctor_module():
@@ -234,8 +234,9 @@ def handle_config(args):
         data = cfg.all()
         print(yaml.dump(data, default_flow_style=False))
     elif args.path:
-        print(cfg.db_path)
-        print(get_config().get("memory.db_path"))
+        print("Database:", cfg.db_path)
+        print("Data folder:", DATA_DIR)
+        print("User config:", USER_CONFIG)
         from pathlib import Path
         print("Project config:", Path(__file__).parents[1] / "config" / "config.yaml")
     else:
@@ -419,7 +420,7 @@ def get_history_context() -> str:
     return "\n".join(lines)
 
 # ---- standby: "shutdown Kaz" / HUD power button. No HUD, no unsolicited messages, until the shortcut is pressed ----
-STANDBY_FLAG = Path.home() / ".local" / "share" / "kaz-ai" / "standby"   # kaz-ui.service won't start while this exists
+STANDBY_FLAG = DATA_DIR / "standby"   # kaz-ui.service won't start while this exists
 _quiet: bool = STANDBY_FLAG.exists()
 _hud_hidden: bool = False   # Super+Shift+H privacy toggle: hides the whole HUD window (island + any reply card)
 
@@ -1104,7 +1105,7 @@ async def process_user_command(cmd: str, overlay, tts, reg, router) -> str:
 
 async def handle_start(args):
     cfg = get_config()
-    setup_logging(cfg.get("logging.level", "INFO"), cfg.get("logging.file"))
+    setup_logging(cfg.get("logging.level", "INFO"), cfg.get("logging.file") or str(DATA_DIR / "logs" / "kaz-ai.log"))
     logger = get_logger()
     logger.info("KAZ AI starting...")
 

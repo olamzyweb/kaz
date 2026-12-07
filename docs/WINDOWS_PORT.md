@@ -61,18 +61,23 @@ command (model load), about 4 s after that.
 
 ## Configuration Paths
 
-The user config file uses the Windows-standard folder. Runtime data does not
-yet: about 14 modules and `config/config.yaml` hard-code
-`~/.local/share/kaz-ai`, which on Windows is
-`C:\Users\<you>\.local\share\kaz-ai`. It works there; moving it to
-`%LOCALAPPDATA%\KAZ AI` would need a one-time data migration.
+Both folders follow Windows conventions. Every module takes the data folder from
+`DATA_DIR` in `app/core/config.py`; `kaz-ai config --path` prints both folders.
 
-| Item | Linux path | Windows path (actual) |
+| Item | Linux path | Windows path |
 |------|-----------|--------------|
-| Config file | `~/.config/kaz-ai/config.yaml` | `%APPDATA%\KAZ AI\config.yaml` |
-| Database / data | `~/.local/share/kaz-ai/kaz-ai.db` | `%USERPROFILE%\.local\share\kaz-ai\kaz-ai.db` |
-| Logs (incl. `hud.log`) | `~/.local/share/kaz-ai/logs/` | `%USERPROFILE%\.local\share\kaz-ai\logs\` |
-| Voices / models | `~/.local/share/kaz-ai/voices/` | `%USERPROFILE%\.local\share\kaz-ai\voices\` |
+| Config file (and `gmail-token.json`) | `~/.config/kaz-ai/` | `%APPDATA%\KAZ AI\` |
+| Database | `~/.local/share/kaz-ai/kaz-ai.db` | `%LOCALAPPDATA%\KAZ AI\kaz-ai.db` |
+| Logs (incl. `hud.log`) | `~/.local/share/kaz-ai/logs/` | `%LOCALAPPDATA%\KAZ AI\logs\` |
+| Voices, sounds, journals, phone pairing key, push keys, WhatsApp profile | `~/.local/share/kaz-ai/` | `%LOCALAPPDATA%\KAZ AI\` |
+
+**Moving from older Windows builds.** Older builds kept data in
+`C:\Users\<you>\.local\share\kaz-ai`. On the first run after updating, KAZ moves
+that folder to `%LOCALAPPDATA%\KAZ AI` with a single rename, so it moves whole or
+not at all. While any KAZ is running it holds files open, Windows refuses the
+rename, and KAZ keeps using the old folder until a later start. If both folders
+exist, the new one is used and the old one is left untouched. Set
+`KAZ_NO_MIGRATE=1` to skip the move.
 
 Create `config.yaml` at `%APPDATA%\KAZ AI\config.yaml` to override defaults
 from `config/config.yaml` without modifying tracked files.
