@@ -97,7 +97,7 @@ ollama pull gemma3:4b
 #### Local STT / TTS
 
 - **Whisper (`faster-whisper`)**: downloads the `base.en` model automatically on first run.
-- **Piper TTS**: downloads the configured voice (default `en_GB-cori-high`) to `~/.local/share/kaz-ai/voices/` on first run.
+- **Piper TTS**: downloads the configured voice (default `en_GB-cori-medium`, already bundled in the Windows build) to `~/.local/share/kaz-ai/voices/` on first run.
 
 ### 3. Add Your API Keys (`.env`)
 

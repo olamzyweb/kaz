@@ -7,8 +7,20 @@ import asyncio
 import tempfile
 from pathlib import Path
 
-from app.core.config import DATA_DIR
+from app.core.config import DATA_DIR, PROJECT_ROOT
 from app.core.launch import module_command
+
+BUNDLED_VOICES = PROJECT_ROOT / "assets" / "voices"   # filled only in the Windows build (scripts/build_windows.ps1)
+
+
+def voice_path(voice: str) -> Path:
+    """The Piper model for `voice`: a downloaded copy in the data folder, else the one bundled with the build, else
+    the data-folder path a download goes to."""
+    name = voice if voice.endswith(".onnx") else f"{voice}.onnx"
+    for path in (DATA_DIR / "voices" / name, BUNDLED_VOICES / name):
+        if path.exists():
+            return path
+    return DATA_DIR / "voices" / name
 
 _voices: dict[str, object] = {}
 
@@ -109,15 +121,13 @@ class SpeechSynthesizer:
 
         try:
             out_wav = str(Path(tempfile.gettempdir()) / "kaz-ai-tts.wav")
-            voice_name = self.voice if self.voice.endswith(".onnx") else f"{self.voice}.onnx"
-            voice_dir = DATA_DIR / "voices"
-            voice_dir.mkdir(parents=True, exist_ok=True)
-            model_path = voice_dir / voice_name
+            model_path = voice_path(self.voice)
 
             # Download voice model if missing
             if not model_path.exists():
                 try:
                     import urllib.request
+                    model_path.parent.mkdir(parents=True, exist_ok=True)
                     v_clean = self.voice.replace(".onnx", "")
                     parts = v_clean.split("-")
                     if len(parts) >= 3:
@@ -193,8 +203,7 @@ class SpeechSynthesizer:
         import re
         text = re.sub(r'^(?:KAZ\s*AI|KAZ|JARVIS|AI)\s*:\s*', '', text, flags=re.IGNORECASE).strip()
         text = re.sub(r'\bKAZ\b', 'Kaz', text)
-        voice_name = self.voice if self.voice.endswith(".onnx") else f"{self.voice}.onnx"
-        model_path = DATA_DIR / "voices" / voice_name
+        model_path = voice_path(self.voice)
         piper_cmd = ["piper"] if shutil.which("piper") else (["piper-tts"] if shutil.which("piper-tts") else None)
         if piper_cmd is None:
             try:

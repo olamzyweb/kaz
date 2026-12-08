@@ -362,7 +362,7 @@ With more than one screen, the pill moves to the top of whichever screen the mou
 | **Screen capture** | Uses `mss` (full-screen capture). No per-app window capture or Wayland-safe portal equivalent. |
 | **GTK UI** | The GTK4/libadwaita overlay is not used on Windows. Electron HUD is the recommended UI. |
 | **Tailscale phone remote** | Works on Windows, but you must install Tailscale for Windows separately. See "Phone remote" below. |
-| **KAZ's voice latency** | The repo default `en_GB-cori-high` renders slower than real time on a modest laptop CPU (15.7 s for 8 s of speech on the test machine); `en_GB-cori-medium` took 1.6 s for the same text. Set the voice per PC in `%APPDATA%\KAZ AI\config.yaml` (`speech: tts: voice:`), which overrides `config/config.yaml`. |
+| **KAZ's voice latency** | The default is `en_GB-cori-medium` (1.6 s for 8 s of speech on the test machine). `en_GB-cori-high` renders slower than real time on a modest laptop CPU (15.7 s for the same text). Set the voice per PC in `%APPDATA%\KAZ AI\config.yaml` (`speech: tts: voice:`), which overrides `config/config.yaml`. |
 
 ### Tool ports
 
