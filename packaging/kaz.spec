@@ -17,8 +17,13 @@ def tree(src: Path, dest: str, skip=lambda p: False):
     return [(str(p), str(Path(dest) / p.parent.relative_to(src))) for p in src.rglob("*") if p.is_file() and not skip(p)]
 
 
+VOICES = ROOT / "assets" / "voices"   # the default Piper voice, put there by scripts/build_windows.ps1
+if not list(VOICES.glob("*.onnx.json")):
+    raise SystemExit("assets/voices is empty: build with scripts/build_windows.ps1, which fetches the default voice")
+
 datas = [
     (str(ROOT / "config" / "config.yaml"), "config"),
+    *tree(VOICES, "assets/voices"),
     (str(ROOT / "config" / "applications.yaml"), "config"),
     (str(ROOT / "assets" / "silero_vad.onnx"), "assets"),
     *tree(ROOT / "app" / "remote" / "web", "app/remote/web"),
