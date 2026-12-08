@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 
 from app.core.config import DATA_DIR
+from app.core.launch import module_command
 
 _voices: dict[str, object] = {}
 
@@ -142,7 +143,7 @@ class SpeechSynthesizer:
             else:
                 try:
                     import piper  # type: ignore
-                    piper_cmd = [sys.executable, "-m", "piper"]
+                    piper_cmd = module_command("piper")
                 except ImportError:
                     pass
 
@@ -198,7 +199,7 @@ class SpeechSynthesizer:
         if piper_cmd is None:
             try:
                 import piper  # type: ignore  # noqa: F401
-                piper_cmd = [sys.executable, "-m", "piper"]
+                piper_cmd = module_command("piper")
             except ImportError:
                 return False
         if not model_path.exists() or not text:

@@ -8,13 +8,13 @@ import asyncio
 import os
 import socket
 import subprocess
-import sys
 import threading
 import time
 from pathlib import Path
 from typing import Awaitable, Callable
 
 from app.core.ipc import IS_WINDOWS, ipc_path, open_pipe
+from app.core.launch import kaz_command
 
 SOCK_PATH = ipc_path("kaz-ai")
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -55,7 +55,7 @@ def daemon_running() -> bool:
 
 def spawn_daemon() -> None:
     subprocess.Popen(
-        [sys.executable, "-m", "app.main", "start", "--daemon"],
+        kaz_command("start", "--daemon"),
         cwd=str(PROJECT_ROOT), start_new_session=True,
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )

@@ -100,10 +100,38 @@ speech:
 Set `privacy.cloud_ai: false` and leave API keys blank in `.env` for 100%
 local mode (Ollama + faster-whisper + Piper).
 
+## Setup window and API keys
+
+Run `kaz-ai setup` to open the setup window: what KAZ calls you, plus your
+Groq, Gemini, OpenRouter and Spotify keys. `kaz-ai start` opens it by itself on
+the first run, when no key is set anywhere and setup was never finished or
+skipped (`%LOCALAPPDATA%\KAZ AI\setup_done` marks that).
+
+- Each key is checked with one read-only call to its own provider before it is
+  saved. A key the provider refuses is not saved; a key that can't be checked
+  (offline, timeout) is saved and flagged.
+- Keys are stored in Windows Credential Manager as generic credentials named
+  `KAZ AI/<VARIABLE>` (see them under Control Panel > Credential Manager >
+  Windows Credentials). They are never written to a file, and the window only
+  ever gets back a hint such as `gsk_...a1b2`.
+- At startup KAZ copies saved keys into the environment for any variable not
+  already set, so a real environment variable or `.env` still wins.
+- Your name is written into `%APPDATA%\KAZ AI\config.yaml`; the rest of that
+  file, comments included, is left as it is.
+- If KAZ is running when you save, the window offers **Restart KAZ** (keys are
+  read once, at start).
+- The window is a page served on `127.0.0.1` (random port) that only answers
+  requests carrying the one-time token from its URL, opened as an Edge app
+  window with its own profile. Closing the window stops it; it also stops after
+  30 minutes without use.
+
+Code: `app/setup/` (`credentials.py`, `checks.py`, `user_config.py`,
+`server.py`, `web/index.html`).
+
 ## Environment Variables (`.env`)
 
-Copy `.env.example` to `.env` in the project root and fill in the keys you
-want to use. Never commit `.env`.
+For development, or instead of the setup window: copy `.env.example` to `.env`
+in the project root and fill in the keys you want to use. Never commit `.env`.
 
 | Variable | Purpose |
 |----------|---------|
@@ -149,6 +177,7 @@ CLI commands available:
 | `kaz-ai type` | Open typed input prompt |
 | `kaz-ai hide` | Toggle HUD privacy visibility |
 | `kaz-ai remote [--code]` | Manage phone remote pairing |
+| `kaz-ai pair` | Open the Pair a phone window (Tailscale checks, QR code) |
 | `kaz-ai test-microphone` | Record a short microphone test |
 | `kaz-ai test-model` | Test AI model connectivity |
 | `kaz-ai test-hotkey` | Test global shortcut registration |
@@ -265,6 +294,24 @@ pipes with the same newline-delimited protocol. Paths come from
 
 ## System Tray / Background Service
 
+### Tray icon
+
+In daemon mode (`kaz-ai start --daemon`) KAZ puts its icon in the notification
+area. Windows 10 tucks new icons behind the up-arrow; drag it onto the taskbar
+to keep it visible. Right-click (or left-click) for the menu:
+
+- awake: Talk to KAZ, Type to KAZ, Hide/Show the HUD, Put KAZ to sleep
+- asleep: Wake KAZ
+- always: Settings... (opens `kaz-ai setup`), Open logs folder, Quit KAZ
+
+Double-click talks to KAZ (or wakes it). The tray lives in the daemon
+(`app/desktop/tray_windows.py`, pywin32 `Shell_NotifyIcon`), not in the Electron
+HUD, because standby stops the HUD and the icon must stay to wake KAZ. Menu
+items run the same commands as the hotkeys and the control pipe. The HUD's own
+Electron tray is off on Windows. Turn the icon off with `tray: enabled: false`.
+
+### Starting KAZ in the background
+
 Linux uses `systemd --user` units (`kaz-ai.service`, `kaz-ui.service`).
 Windows does not have systemd. Options for running KAZ in the background:
 
@@ -367,6 +414,8 @@ nothing plays, so silence is filled with zeros.
 
 The phone web app (`app/remote/`) starts with the daemon (`kaz-ai start --daemon`, not plain `kaz-ai start`, which is terminal mode) on `127.0.0.1:8765`, same as Linux.
 
+Easiest: open **Pair a phone...** from the tray icon (or run `kaz-ai pair`). It checks Tailscale, turns on `tailscale serve` (asking for admin only if needed) and shows a QR code to scan. By hand:
+
 1. Install Tailscale for Windows and sign in; install Tailscale on the phone with the same account.
 2. In a terminal opened as administrator: `tailscale serve --bg --https=443 localhost:8765`.
 3. `kaz-ai remote` prints the pairing link (it also finds `C:\Program Files\Tailscale\tailscale.exe` when it is not on PATH).
@@ -374,6 +423,22 @@ The phone web app (`app/remote/`) starts with the daemon (`kaz-ai start --daemon
 Windows differences: KAZ's spoken reply is sent to the phone as WAV when ffmpeg is missing (larger than the
 Linux m4a; needs `piper-tts`); standby replies name the Windows hotkey; the music strip and volume slider follow
 the Spotify desktop app as described in the table above.
+
+## Building the Windows program and installer
+
+```powershell
+.venv\Scripts\pip install -e .[windows,stt,tts,remote,build]   # PyInstaller is in the build extra
+cd ui; npm install; cd ..                                       # the HUD's Electron gets bundled
+powershell -ExecutionPolicy Bypass -File scripts\build_windows.ps1 -Installer
+```
+
+- `dist\KAZ AI\` is the program folder (about 700 MB): `KAZ.exe` (no console) and `kaz-ai.exe` (console, same commands as `kaz-ai`), sharing `_internal\`. Without `-Installer` only this folder is built.
+- `dist\KAZ-AI-Setup-<version>.exe` (about 230 MB) is the installer: Inno Setup 6 (`winget install JRSoftware.InnoSetup`), script `packaging\kaz.iss`. It installs for the current user without an admin prompt into `%LOCALAPPDATA%\Programs\KAZ AI`, adds a Start Menu shortcut, optionally starts KAZ at sign-in, and its uninstaller asks before deleting KAZ's data.
+- Opening `KAZ.exe` with no arguments starts KAZ in the background with its tray icon, or wakes the KAZ already running. On first run (no keys anywhere) it opens the setup window; the build does not read `.env`.
+- KAZ starts its own windows and helpers through `app/core/launch.py`: `python -m ...` from source, `KAZ.exe ...` / `KAZ.exe --module <module>` in the build.
+- The windowed `KAZ.exe` writes its console output, native libraries' errors and crash tracebacks to `%LOCALAPPDATA%\KAZ AI\logs\console.log`.
+- Spec notes (`packaging\kaz.spec`): data files keep their source layout inside `_internal\`; the Visual C++ runtime DLLs are replaced by the build machine's current ones (an old `msvcp140.dll` from a wheel crashes onnxruntime); `piper_tts` is collected whole (espeak-ng data); only Electron's English locale is kept.
+- Not bundled: Ollama, ffmpeg and Tailscale (optional, installed separately). Whisper models and Piper voices download on first use, as from source. The build is not code-signed, so Windows SmartScreen warns on first run.
 
 ## Testing
 

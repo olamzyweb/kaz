@@ -24,6 +24,7 @@ import sqlite3
 from pathlib import Path
 
 from app.core.config import DATA_DIR, USER_CONFIG, get_config
+from app.core.launch import FROZEN, kaz_command
 from app.core.logging import setup_logging, get_logger
 
 def _ensure_doctor_module():
@@ -1108,6 +1109,12 @@ async def handle_start(args):
     setup_logging(cfg.get("logging.level", "INFO"), cfg.get("logging.file") or str(DATA_DIR / "logs" / "kaz-ai.log"))
     logger = get_logger()
     logger.info("KAZ AI starting...")
+    if sys.platform == "win32":
+        from app.setup.server import needs_setup
+        if needs_setup():   # first run: no keys anywhere and setup never finished or skipped
+            print("No API keys yet: opening KAZ setup. KAZ runs on this PC only until you add some.")
+            subprocess.Popen(kaz_command("setup"), cwd=str(Path(__file__).resolve().parents[1]),
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     from app.tools.registry import get_registry
     reg = get_registry()
@@ -1156,7 +1163,6 @@ async def handle_start(args):
         overlay.show("Listening", greeting_text)
         await tts.speak(greeting_text)
 
-    import sys
     if sys.platform in ("win32", "cygwin"):
         from app.desktop.windows_hotkey import WindowsHotkeyManager
         hm = WindowsHotkeyManager(key=cfg.hotkey)
@@ -1230,6 +1236,9 @@ async def handle_start(args):
             if cmd == "shutdown":
                 await _enter_standby(ctx.tts, cancel_session=True)
                 return "standby"
+            if cmd == "wake":
+                await _wake()
+                return "ok"
             if cmd == "status":
                 return "ok stt_loaded=%s standby=%s" % (ctx.stt.loaded, _quiet)
             if cmd == "quit":
@@ -1309,6 +1318,11 @@ async def handle_start(args):
                     logger.info("STT model unloaded after idle to free RAM")
 
         server = await control.serve(on_command)
+        tray = None
+        if sys.platform in ("win32", "cygwin") and cfg.get("tray.enabled", True):
+            from app.desktop.tray_windows import Tray
+            tray = Tray(asyncio.get_running_loop(), on_command, lambda: _quiet, lambda: _hud_hidden, DATA_DIR / "logs")
+            tray.start()
         from app.ui.bridge import send_timer_clear
         send_timer_clear()  # drop stale HUD countdowns, then re-add the ones restored from the database
         from app.tools.timer_alarm import restore_timers
@@ -1372,6 +1386,8 @@ async def handle_start(args):
                 wake_listener.stop()
             if sys.platform in ("win32", "cygwin"):
                 hm.stop()
+            if tray is not None:
+                tray.stop()
             server.close()
     else:
         print("\nKAZ - Open-Source Desktop AI Assistant (built by TMB) Ready.")
@@ -1787,6 +1803,25 @@ async def handle_toggle():
     await run_voice_session(await _build_context())
 
 def main():
+    if FROZEN and sys.stdout is None:
+        # The windowed KAZ.exe has no console. Its output, including native libraries' (file descriptors 1 and 2) and
+        # crash tracebacks, goes to logs/console.log, so a process that dies still says why.
+        import faulthandler
+        log_dir = DATA_DIR / "logs"
+        log_dir.mkdir(parents=True, exist_ok=True)
+        out = open(log_dir / "console.log", "a", encoding="utf-8", buffering=1)
+        os.dup2(out.fileno(), 1)
+        os.dup2(out.fileno(), 2)
+        sys.stdout = sys.stderr = out
+        faulthandler.enable(out)
+    for stream in (sys.stdout, sys.stderr):   # redirected output on Windows defaults to cp1252, which can't print ✓
+        if not stream.isatty() and (stream.encoding or "").lower() != "utf-8" and hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
+    if len(sys.argv) > 2 and sys.argv[1] == "--module":   # `KAZ.exe --module <module> ...`, see app/core/launch.py
+        import runpy
+        sys.argv = [sys.argv[2], *sys.argv[3:]]
+        runpy.run_module(sys.argv[0], run_name="__main__", alter_sys=True)
+        return
     try:
         _main_impl()
     except (KeyboardInterrupt, SystemExit):
@@ -1794,17 +1829,11 @@ def main():
 
 def _print_remote_pairing():
     """Print the link that pairs a phone with KAZ (token stays in the URL fragment, never sent over the network)."""
-    import json, shutil, subprocess
+    import shutil, subprocess
+    from app.remote import tailscale
     from app.remote.server import get_token
     port = get_config().get("remote.port", 8765)
-    host = None
-    ts = shutil.which("tailscale") or (r"C:\Program Files\Tailscale\tailscale.exe" if sys.platform == "win32" else None)
-    if ts and os.path.exists(ts):
-        try:
-            st = json.loads(subprocess.run([ts, "status", "--json"], capture_output=True, text=True, timeout=5).stdout)
-            host = (st.get("Self", {}).get("DNSName") or "").rstrip(".") or None
-        except Exception:
-            host = None
+    host = tailscale.status()["host"]
     if not host:
         print("Tailscale isn't set up on this laptop yet:")
         if sys.platform == "win32":
@@ -1818,6 +1847,8 @@ def _print_remote_pairing():
     print(f"  {serve}   (in a terminal opened as administrator)\n" if sys.platform == "win32" else f"  sudo {serve}\n")
     print("Open this on your phone (it contains your private pairing key; don't share it):")
     print(f"  https://{host}/#t={get_token()}")
+    if sys.platform == "win32":
+        print("Or run kaz-ai pair for a window that sets this up and shows a QR code.")
     if shutil.which("qrencode"):
         subprocess.run(["qrencode", "-t", "ANSIUTF8", f"https://{host}/#t={get_token()}"])
 
@@ -1837,6 +1868,8 @@ def _main_impl():
 
     p_remote = sub.add_parser("remote", help="Show the phone pairing link, or a one-time code with --code")
     p_remote.add_argument("--code", action="store_true", help="Print a 6-digit one-time code to pair the phone's home-screen app")
+    sub.add_parser("setup", help="Open the setup window: your name and API keys (Windows)")
+    sub.add_parser("pair", help="Open the window that pairs a phone with KAZ: Tailscale checks and a QR code (Windows)")
     sub.add_parser("hide", help="Toggle hiding the HUD island (Super+Shift+H)")
     sub.add_parser("test-microphone", help="Test mic")
     sub.add_parser("test-model", help="Test Ollama model")
@@ -1887,6 +1920,18 @@ def _main_impl():
         asyncio.run(run_status_display())
     elif args.cmd == "start":
         asyncio.run(handle_start(args))
+    elif args.cmd == "setup":
+        if sys.platform != "win32":
+            print("The setup window is Windows only for now; put your keys in .env (see .env.example).")
+        else:
+            from app.setup.server import run_setup
+            asyncio.run(run_setup())
+    elif args.cmd == "pair":
+        if sys.platform != "win32":
+            print("The pairing window is Windows only for now; run kaz-ai remote for the pairing link.")
+        else:
+            from app.setup.server import run_setup
+            asyncio.run(run_setup("pair"))
     elif args.cmd == "toggle":
         asyncio.run(handle_toggle())
     elif args.cmd == "copilot-toggle":
