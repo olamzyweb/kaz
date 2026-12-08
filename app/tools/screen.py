@@ -75,9 +75,10 @@ async def _ocr_lines(path: str) -> list[dict]:
     """Text lines on screen, top to bottom, via a short-lived helper process. [] if OCR is unavailable or fails."""
     import json
     import sys
+    from app.core.launch import module_command
     from app.desktop.screenshot import PROJECT_ROOT
     proc = await asyncio.create_subprocess_exec(
-        sys.executable, "-m", "app.desktop.ocr_helper", path, cwd=str(PROJECT_ROOT),
+        *module_command("app.desktop.ocr_helper", path), cwd=str(PROJECT_ROOT),
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
     try:
         out, _ = await asyncio.wait_for(proc.communicate(), timeout=45)

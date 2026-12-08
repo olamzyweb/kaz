@@ -9,11 +9,11 @@ from __future__ import annotations
 import asyncio
 import os
 import subprocess
-import sys
 import threading
 from pathlib import Path
 from typing import Awaitable, Callable
 
+from app.core.launch import kaz_command
 from app.core.logging import get_logger
 
 log = get_logger("kaz-ai.tray")
@@ -57,7 +57,7 @@ class Tray:
     # ---- actions ----
     def do(self, action: str) -> None:
         if action in ("settings", "pair"):
-            subprocess.Popen([sys.executable, "-m", "app.main", "setup" if action == "settings" else "pair"],
+            subprocess.Popen(kaz_command("setup" if action == "settings" else "pair"),
                              cwd=str(Path(__file__).resolve().parents[2]), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         elif action == "logs":
             self.logs_dir.mkdir(parents=True, exist_ok=True)

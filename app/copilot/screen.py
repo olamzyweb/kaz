@@ -17,6 +17,8 @@ import sys
 from pathlib import Path
 from typing import Optional
 
+from app.core.launch import module_command
+
 SCREEN_KEYWORDS = (
     "screen", "this", "that", "code", "error", "chart", "table", "shown",
     "display", "see", "look", "image", "window", "output", "line",
@@ -41,7 +43,7 @@ def capture_screenshot() -> Optional[Path]:
             return None
     try:
         out = subprocess.check_output(
-            [sys.executable, "-m", "app.desktop.portal_screenshot"],
+            module_command("app.desktop.portal_screenshot"),
             text=True, timeout=30, cwd=str(Path(__file__).resolve().parents[2]))
     except Exception:
         return None

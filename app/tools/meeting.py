@@ -21,6 +21,7 @@ from pathlib import Path
 from pydantic import BaseModel, Field
 
 from app.core.config import DATA_DIR
+from app.core.launch import module_command
 
 log = logging.getLogger("kaz-ai.meeting")
 
@@ -78,7 +79,7 @@ def _start_windows(folder: Path) -> tuple[bool, str]:
         return False, "I can't find a microphone or speakers to record from."
     flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
     with open(folder / "recorder.log", "w") as logf:
-        proc = subprocess.Popen([sys.executable, "-m", "app.audio.loopback_windows", "record", str(folder)],
+        proc = subprocess.Popen(module_command("app.audio.loopback_windows", "record", str(folder)),
                                 cwd=PROJECT_ROOT, stdin=subprocess.DEVNULL, stdout=logf, stderr=subprocess.STDOUT,
                                 creationflags=flags)
     STATE_FILE.parent.mkdir(parents=True, exist_ok=True)

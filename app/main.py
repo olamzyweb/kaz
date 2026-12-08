@@ -24,6 +24,7 @@ import sqlite3
 from pathlib import Path
 
 from app.core.config import DATA_DIR, USER_CONFIG, get_config
+from app.core.launch import FROZEN, kaz_command
 from app.core.logging import setup_logging, get_logger
 
 def _ensure_doctor_module():
@@ -1112,7 +1113,7 @@ async def handle_start(args):
         from app.setup.server import needs_setup
         if needs_setup():   # first run: no keys anywhere and setup never finished or skipped
             print("No API keys yet: opening KAZ setup. KAZ runs on this PC only until you add some.")
-            subprocess.Popen([sys.executable, "-m", "app.main", "setup"], cwd=str(Path(__file__).resolve().parents[1]),
+            subprocess.Popen(kaz_command("setup"), cwd=str(Path(__file__).resolve().parents[1]),
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     from app.tools.registry import get_registry
@@ -1802,6 +1803,25 @@ async def handle_toggle():
     await run_voice_session(await _build_context())
 
 def main():
+    if FROZEN and sys.stdout is None:
+        # The windowed KAZ.exe has no console. Its output, including native libraries' (file descriptors 1 and 2) and
+        # crash tracebacks, goes to logs/console.log, so a process that dies still says why.
+        import faulthandler
+        log_dir = DATA_DIR / "logs"
+        log_dir.mkdir(parents=True, exist_ok=True)
+        out = open(log_dir / "console.log", "a", encoding="utf-8", buffering=1)
+        os.dup2(out.fileno(), 1)
+        os.dup2(out.fileno(), 2)
+        sys.stdout = sys.stderr = out
+        faulthandler.enable(out)
+    for stream in (sys.stdout, sys.stderr):   # redirected output on Windows defaults to cp1252, which can't print ✓
+        if not stream.isatty() and (stream.encoding or "").lower() != "utf-8" and hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
+    if len(sys.argv) > 2 and sys.argv[1] == "--module":   # `KAZ.exe --module <module> ...`, see app/core/launch.py
+        import runpy
+        sys.argv = [sys.argv[2], *sys.argv[3:]]
+        runpy.run_module(sys.argv[0], run_name="__main__", alter_sys=True)
+        return
     try:
         _main_impl()
     except (KeyboardInterrupt, SystemExit):

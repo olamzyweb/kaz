@@ -424,6 +424,22 @@ Windows differences: KAZ's spoken reply is sent to the phone as WAV when ffmpeg 
 Linux m4a; needs `piper-tts`); standby replies name the Windows hotkey; the music strip and volume slider follow
 the Spotify desktop app as described in the table above.
 
+## Building the Windows program and installer
+
+```powershell
+.venv\Scripts\pip install -e .[windows,stt,tts,remote,build]   # PyInstaller is in the build extra
+cd ui; npm install; cd ..                                       # the HUD's Electron gets bundled
+powershell -ExecutionPolicy Bypass -File scripts\build_windows.ps1 -Installer
+```
+
+- `dist\KAZ AI\` is the program folder (about 700 MB): `KAZ.exe` (no console) and `kaz-ai.exe` (console, same commands as `kaz-ai`), sharing `_internal\`. Without `-Installer` only this folder is built.
+- `dist\KAZ-AI-Setup-<version>.exe` (about 230 MB) is the installer: Inno Setup 6 (`winget install JRSoftware.InnoSetup`), script `packaging\kaz.iss`. It installs for the current user without an admin prompt into `%LOCALAPPDATA%\Programs\KAZ AI`, adds a Start Menu shortcut, optionally starts KAZ at sign-in, and its uninstaller asks before deleting KAZ's data.
+- Opening `KAZ.exe` with no arguments starts KAZ in the background with its tray icon, or wakes the KAZ already running. On first run (no keys anywhere) it opens the setup window; the build does not read `.env`.
+- KAZ starts its own windows and helpers through `app/core/launch.py`: `python -m ...` from source, `KAZ.exe ...` / `KAZ.exe --module <module>` in the build.
+- The windowed `KAZ.exe` writes its console output, native libraries' errors and crash tracebacks to `%LOCALAPPDATA%\KAZ AI\logs\console.log`.
+- Spec notes (`packaging\kaz.spec`): data files keep their source layout inside `_internal\`; the Visual C++ runtime DLLs are replaced by the build machine's current ones (an old `msvcp140.dll` from a wheel crashes onnxruntime); `piper_tts` is collected whole (espeak-ng data); only Electron's English locale is kept.
+- Not bundled: Ollama, ffmpeg and Tailscale (optional, installed separately). Whisper models and Piper voices download on first use, as from source. The build is not code-signed, so Windows SmartScreen warns on first run.
+
 ## Testing
 
 Run the test suite:
