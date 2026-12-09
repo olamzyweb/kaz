@@ -285,3 +285,22 @@ async def test_spotify_without_keys_opens_search(monkeypatch):
     monkeypatch.setattr(spotify.os, "startfile", opened.append, raising=False)
     ok, _ = await spotify.play_spotify(spotify.PlaySpotifyArgs(song="star boy"))
     assert not ok and opened == ["spotify:search:star%20boy"]
+
+
+async def test_read_screen_capture_uses_mss_not_the_linux_portal(monkeypatch, tmp_path):
+    """"Describe my screen" failed on Windows with "PyGObject unavailable": capture_screen only ran the portal helper."""
+    import app.platform.windows as win
+    from app.desktop import screenshot
+    shot = tmp_path / "shot.png"
+    monkeypatch.setattr(win, "grab_screen_png", lambda: str(shot))
+
+    async def no_portal(*a, **k):
+        raise AssertionError("portal helper must not run on Windows")
+    monkeypatch.setattr(screenshot.asyncio, "create_subprocess_exec", no_portal)
+    assert await screenshot.capture_screen() == (True, str(shot))
+
+    def broken():
+        raise OSError("no display")
+    monkeypatch.setattr(win, "grab_screen_png", broken)
+    ok, msg = await screenshot.capture_screen()
+    assert not ok and "no display" in msg
