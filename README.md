@@ -6,6 +6,8 @@
 
 Currently built and tested for **Fedora Linux (GNOME + Wayland)**, with a modular platform layer (`app/platform/`) so anyone can port and extend KAZ for other Linux distributions, desktop environments, macOS, Windows, or edge devices.
 
+**Windows 10/11** is supported too, with a setup window, tray icon and installer. The Windows port was contributed by Olanrewaju Olamide ([@olamzyweb](https://github.com/olamzyweb)); see [docs/WINDOWS_PORT.md](docs/WINDOWS_PORT.md).
+
 ---
 
 ## What KAZ Can Do
@@ -295,7 +297,7 @@ kaz/
 └── tests/                   Unit and integration tests
 ```
 
-KAZ is designed so contributors can add support for **other Linux distros (Ubuntu, Arch, KDE, Sway, Hyprland, X11), macOS, Windows, or ARM/Raspberry Pi devices** without rewriting core AI or tool logic. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to implement and register a new `PlatformAdapter` in `app/platform/`.
+KAZ is designed so contributors can add support for **other Linux distros (Ubuntu, Arch, KDE, Sway, Hyprland, X11), macOS, or ARM/Raspberry Pi devices** without rewriting core AI or tool logic; the Windows port (`app/platform/windows.py`) is a worked example. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to implement and register a new `PlatformAdapter` in `app/platform/`.
 
 ---
 
